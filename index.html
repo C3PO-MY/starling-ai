@@ -4568,7 +4568,22 @@
       updateJournalStatsUI();
       connectMarketFeed(state.symbol);
       updateSyncUI();
-      if (sync.code) syncNow();
+      // One-tap pairing: opening …/#sync=CODE links this device, then the code is wiped from the address bar.
+      const pairMatch = location.hash.match(/sync=([A-Za-z0-9-]{20,40})/);
+      if (pairMatch) {
+        history.replaceState(null, '', location.pathname + location.search);
+        const pairCode = pairMatch[1].toUpperCase();
+        if (normCode(pairCode) !== normCode(sync.code)) {
+          sbRpc('starling_pull', { sync_key: normCode(pairCode) })
+            .then(remote => {
+              if (!remote) return notify('Sync link not recognised', 'Open the sync panel and paste the code instead.');
+              state.settingsAt = 0;
+              setSyncCode(pairCode);
+              syncNow().then(() => notify('Sync linked', 'This device now shares its journal and settings with your other device.'));
+            })
+            .catch(e => notify('Sync unavailable', e.message));
+        }
+      } else if (sync.code) syncNow();
       if (document.fonts?.ready) document.fonts.ready.then(requestRender);
     })();
   </script>
