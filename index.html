@@ -381,7 +381,7 @@
 
     <!-- 4. TIMEFRAME SELECTOR & MULTI-TF STRUCTURE MATRIX -->
     <section class="px-4 mt-3.5 space-y-2.5">
-      <div class="neu-inset p-1.5 grid grid-cols-4 gap-1.5">
+      <div id="tfPillGrid" class="neu-inset p-1.5 grid grid-cols-4 gap-1.5">
         <button data-tf="M5" class="tf-pill py-2 rounded-xl font-mono text-xs font-bold text-[#CBD5E1] hover:text-white transition-all">M5</button>
         <button data-tf="M15" class="tf-pill py-2 rounded-xl font-mono text-xs font-bold text-[#CBD5E1] hover:text-white transition-all">M15</button>
         <button data-tf="H1" class="tf-pill py-2 rounded-xl font-mono text-xs font-bold text-[#CBD5E1] hover:text-white transition-all">H1</button>
@@ -3152,12 +3152,18 @@
         });
       }
 
+      // With the Tested gate on, only the two traded timeframes are shown. M5 and H1 still load in the
+      // background: H1 feeds the gold M15 trend filter, and M5 drives the Twelve Data feed.
+      const visibleTfs = () => (state.testedOnly ? ['M15', 'H4'] : TFS);
       function updateTfPills() {
+        const vis = visibleTfs();
+        $('tfPillGrid').className = `neu-inset p-1.5 grid ${vis.length === 2 ? 'grid-cols-2' : 'grid-cols-4'} gap-1.5`;
         document.querySelectorAll('.tf-pill').forEach(pill => {
-          pill.className =
+          const base =
             pill.dataset.tf === state.timeframe
               ? 'tf-pill py-2 rounded-xl font-mono text-xs font-extrabold grad-cyan-blue text-[#13161C] transition-all'
               : 'tf-pill py-2 rounded-xl font-mono text-xs font-bold text-[#CBD5E1] hover:text-white transition-all';
+          pill.className = vis.includes(pill.dataset.tf) ? base : `${base} hidden`;
         });
       }
 
@@ -3184,6 +3190,11 @@
         $('activeSymbolHeading').textContent = asset.symbol;
         $('activeAssetDesc').textContent = assetDesc(symbol);
         $('copilotResponseBox').classList.add('hidden');
+        if (state.testedOnly && TESTED_RULES[symbol] && state.timeframe !== TESTED_RULES[symbol].tf) {
+          state.timeframe = TESTED_RULES[symbol].tf; // jump to the pair's tested timeframe
+          persistState();
+          updateTfPills();
+        }
         resetScanState();
         updateSessionClock();
         connectMarketFeed(symbol);
@@ -3224,6 +3235,8 @@
         tagEl.className = `neu-inset-sm px-2.5 py-0.5 font-mono text-[10px] font-bold ${cfg.color}`;
         $('riskExplanationText').innerHTML = cfg.desc;
         if (typeof updateAlertDesc === 'function') updateAlertDesc();
+        updateTfPills();
+        if (state.testedOnly && !visibleTfs().includes(state.timeframe)) switchTimeframe(TESTED_RULES[state.symbol].tf);
         if (state.scanDone) {
           renderThesisReport();
           requestRender();
@@ -4731,6 +4744,7 @@
       updatePairTabsUI(state.symbol);
       $('activeSymbolHeading').textContent = state.symbol;
       $('activeAssetDesc').textContent = assetDesc(state.symbol);
+      if (state.testedOnly && !['M15', 'H4'].includes(state.timeframe)) state.timeframe = TESTED_RULES[state.symbol].tf;
       updateTfPills();
       applyPivotLenUI(state.pivotLen);
       applyRiskGateUI(state.testedOnly ? 'tested' : state.riskLevel);
