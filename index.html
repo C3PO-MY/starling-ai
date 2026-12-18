@@ -428,7 +428,11 @@
           <span id="riskThresholdTag" class="neu-inset-sm px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#F59E0B]">MIN 50% CONF</span>
         </div>
 
-        <div class="neu-inset p-1.5 grid grid-cols-3 gap-1.5">
+        <div class="neu-inset p-1.5 grid grid-cols-4 gap-1.5">
+          <button data-risk="tested" class="risk-seg-btn py-2 px-1 rounded-xl text-center transition-all">
+            <div class="text-xs font-bold text-[#CBD5E1]">Tested</div>
+            <div class="font-mono text-[9.5px] text-[#94A3B8] mt-0.5">2 RULES</div>
+          </button>
           <button data-risk="low" class="risk-seg-btn py-2 px-2 rounded-xl text-center transition-all">
             <div class="text-xs font-bold text-[#CBD5E1]">Strict</div>
             <div class="font-mono text-[9.5px] text-[#94A3B8] mt-0.5">MIN 75%</div>
@@ -936,6 +940,26 @@
         }
       };
 
+      // Tested rules: the only setups that held up on MT5 broker data (Dec 2026 backtest, both halves positive).
+      // XAUUSD M15: Balanced confidence (≥50%) and only during the London / New York killzones.
+      // EURUSD H4: confirmed structure break AND a liquidity sweep in the same direction.
+      const TESTED_RULES = {
+        XAUUSD: { tf: 'M15', label: 'Gold M15 · killzones only', check: a => a.confidence >= 50 && a.session.kind === 'kz' },
+        EURUSD: {
+          tf: 'H4',
+          label: 'EUR/USD H4 · structure + sweep',
+          check: a => a.side.factors[0]?.state === 'ok' && a.side.factors[1]?.state === 'ok'
+        }
+      };
+      const TESTED_GATE = {
+        name: 'TESTED',
+        tag: 'TESTED RULES',
+        color: 'text-[#00E5FF]',
+        desc:
+          '<span class="text-white font-semibold">Tested Rules:</span> Only the two setups that were profitable on your MT5 broker data are unlocked — <strong class="text-white">Gold M15 inside the killzones</strong> (≥50% confidence) and <strong class="text-white">EUR/USD H4 with a structure break plus a liquidity sweep</strong>. Every other timeframe stays in WAIT. Still ≥2.5R. Forward-test on demo before going live.'
+      };
+      const activeGate = () => (state.testedOnly ? TESTED_GATE : RISK_GATES[state.riskLevel]);
+
       // -----------------------------------------------------------------------
       // 2. PERSISTENT STATE
       // -----------------------------------------------------------------------
@@ -960,6 +984,7 @@
         symbol: saved?.symbol === 'EURUSD' ? 'EURUSD' : 'XAUUSD',
         timeframe: TFS.includes(saved?.timeframe) ? saved.timeframe : 'H4',
         riskLevel: ['low', 'medium', 'high'].includes(saved?.riskLevel) ? saved.riskLevel : 'medium',
+        testedOnly: saved?.testedOnly !== false, // tested rules are the default
         pivotLen: [2, 3, 5].includes(Number(saved?.pivotLen)) ? Number(saved.pivotLen) : 3,
         accountBalance: Number(saved?.accountBalance) >= 100 ? Number(saved.accountBalance) : 10000,
         riskPercent: Number(saved?.riskPercent) > 0 ? Math.min(5, Math.max(0.25, Number(saved.riskPercent))) : 1.0,
@@ -1022,6 +1047,7 @@
               symbol: state.symbol,
               timeframe: state.timeframe,
               riskLevel: state.riskLevel,
+              testedOnly: state.testedOnly,
               pivotLen: state.pivotLen,
               accountBalance: state.accountBalance,
               riskPercent: state.riskPercent,
@@ -1150,7 +1176,7 @@
         const sessionKey = mkt.open ? s.id : 'CLOSED';
         if (state.lastSessionId !== null && sessionKey !== state.lastSessionId && s.kind === 'kz' && mkt.open) {
           if (state.autoSignalOn) {
-            notify(`${s.label} Open`, `Scanning ${state.symbol} timeframes against your ${RISK_GATES[state.riskLevel].name} gate.`);
+            notify(`${s.label} Open`, `Scanning ${state.symbol} timeframes against your ${activeGate().name} gate.`);
           }
           checkAutoSignals();
         }
@@ -1597,12 +1623,18 @@
       }
 
       function evaluateGate(a) {
-        const gate = RISK_GATES[state.riskLevel];
+        const gate = activeGate();
         const hasDir = a.signal === 'BUY' || a.signal === 'SELL';
-        const passesConf = a.confidence >= gate.minConf;
+        const rule = TESTED_RULES[a.symbol];
+        const passesConf = state.testedOnly ? Boolean(rule && a.tf === rule.tf && rule.check(a)) : a.confidence >= gate.minConf;
         const passesRr = Boolean(a.levels && a.levels.rr >= MIN_RR);
         const marketOpen = marketStatus(a.symbol).open;
-        return { gate, gateMin: gate.minConf, hasDir, passesConf, passesRr, marketOpen, isActionable: hasDir && passesConf && passesRr && marketOpen };
+        const ruleNote = !state.testedOnly
+          ? ''
+          : !rule || a.tf !== rule.tf
+          ? `Tested rules only trade ${a.symbol} on ${rule ? rule.tf : '—'}`
+          : `${rule.label} ${passesConf ? 'matched' : 'not matched'}`;
+        return { gate, gateMin: gate.minConf, rule, ruleNote, hasDir, passesConf, passesRr, marketOpen, isActionable: hasDir && passesConf && passesRr && marketOpen };
       }
 
       function buildNarrative(a) {
@@ -2996,7 +3028,7 @@
         sigEl.style.color = sigColor; // direct style.color avoids dynamic Tailwind class issues
 
         $('verdictRrBadge').textContent = r.levels ? `R:R ${r.levels.rr}R` : 'R:R —';
-        $('verdictMetaLine').textContent = `${r.symbol} · ${r.tf} · Gate ≥ ${g.gateMin}% · ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        $('verdictMetaLine').textContent = `${r.symbol} · ${r.tf} · ${state.testedOnly ? 'Tested rules' : `Gate ≥ ${g.gateMin}%`} · ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
         $('thesisBarsLabel').textContent = `${r.n} BARS · PIVOT ${state.pivotLen}B`;
 
         const circle = $('verdictGaugeCircle');
@@ -3007,7 +3039,9 @@
 
         let narrative = r.narrative;
         const notes = [];
-        if (g.hasDir && !g.passesConf) {
+        if (g.hasDir && !g.passesConf && state.testedOnly) {
+          notes.push(`<span class="text-[#00E5FF] font-semibold">Tested Rules:</span> ${esc(g.ruleNote)} — this setup isn't one that held up in your broker backtest.`);
+        } else if (g.hasDir && !g.passesConf) {
           notes.push(`<span class="text-[#F59E0B] font-semibold">Signal Gate:</span> confidence (${r.confidence}%) is below your <strong class="text-white">${g.gate.name} (${g.gateMin}%)</strong> threshold.`);
         }
         if (g.hasDir && !g.passesRr) {
@@ -3025,7 +3059,9 @@
             state: g.passesRr ? 'ok' : 'fail',
             text: r.levels ? `Risk:Reward ${r.levels.rr}R ${g.passesRr ? '≥' : '<'} ${MIN_RR}R (TP2 +${r.levels.tpPips} pips)` : 'Risk:Reward — no tradable levels'
           },
-          { state: g.passesConf ? 'ok' : 'fail', text: `AI confidence ${r.confidence}% ${g.passesConf ? '≥' : '<'} ${g.gate.name} gate (${g.gateMin}%)` },
+          state.testedOnly
+            ? { state: g.passesConf ? 'ok' : 'fail', text: g.ruleNote }
+            : { state: g.passesConf ? 'ok' : 'fail', text: `AI confidence ${r.confidence}% ${g.passesConf ? '≥' : '<'} ${g.gate.name} gate (${g.gateMin}%)` },
           { state: g.marketOpen ? 'ok' : 'fail', text: g.marketOpen ? 'Spot market open' : 'Spot market closed' },
           {
             state: dataLive ? 'ok' : 'warn',
@@ -3060,6 +3096,7 @@
           if (!g.marketOpen) reason = 'Locked — spot market closed.';
           else if (!g.hasDir) reason = 'Locked during WAIT verdict.';
           else if (!g.passesRr) reason = `Locked — ${r.levels.rr}R is below the ${MIN_RR}R minimum.`;
+          else if (state.testedOnly) reason = `Locked — ${g.ruleNote}.`;
           else reason = `Locked by ${g.gate.name} gate (needs ≥${g.gateMin}%).`;
 
           let suggestion = '';
@@ -3167,17 +3204,18 @@
       }
 
       function applyRiskGateUI(level) {
-        if (!RISK_GATES[level]) return;
-        state.riskLevel = level;
+        if (level !== 'tested' && !RISK_GATES[level]) return;
+        state.testedOnly = level === 'tested';
+        if (!state.testedOnly) state.riskLevel = level;
         persistState();
-        const cfg = RISK_GATES[level];
+        const cfg = activeGate();
         document.querySelectorAll('.risk-seg-btn').forEach(b => {
           const sel = b.dataset.risk === level;
           const titleDiv = b.querySelector('div:first-child');
           const subDiv = b.querySelector('div:last-child');
           b.className = sel
-            ? 'risk-seg-btn py-2 px-2 rounded-xl text-center neu-btn transition-all'
-            : 'risk-seg-btn py-2 px-2 rounded-xl text-center transition-all opacity-85 hover:opacity-100';
+            ? 'risk-seg-btn py-2 px-1 rounded-xl text-center neu-btn transition-all'
+            : 'risk-seg-btn py-2 px-1 rounded-xl text-center transition-all opacity-85 hover:opacity-100';
           titleDiv.className = sel ? `text-xs font-extrabold ${cfg.color}` : 'text-xs font-bold text-[#CBD5E1]';
           subDiv.className = sel ? 'font-mono text-[9.5px] text-[#E2E8F0] mt-0.5' : 'font-mono text-[9.5px] text-[#94A3B8] mt-0.5';
         });
@@ -3185,6 +3223,7 @@
         tagEl.textContent = cfg.tag;
         tagEl.className = `neu-inset-sm px-2.5 py-0.5 font-mono text-[10px] font-bold ${cfg.color}`;
         $('riskExplanationText').innerHTML = cfg.desc;
+        if (typeof updateAlertDesc === 'function') updateAlertDesc();
         if (state.scanDone) {
           renderThesisReport();
           requestRender();
@@ -3217,8 +3256,9 @@
 
       function checkAutoSignals() {
         if (!state.autoSignalOn) return;
-        if (sessionInfo().kind !== 'kz' || !marketStatus(state.symbol).open) return;
-        TFS.forEach(tf => {
+        if (!marketStatus(state.symbol).open) return;
+        if (!state.testedOnly && sessionInfo().kind !== 'kz') return; // tested rules carry their own session rule
+        (state.testedOnly ? [TESTED_RULES[state.symbol].tf] : TFS).forEach(tf => {
           if (isPracticeData(state.symbol, tf)) return; // only alert on live data (incl. the higher-TF filter)
           const a = analyze(state.symbol, tf);
           if (!a || !evaluateGate(a).isActionable) return;
@@ -3245,6 +3285,10 @@
         }
         track.className = 'grad-cyan-blue w-10 h-5 rounded-full p-0.5 flex items-center justify-end transition-all';
         knob.className = 'w-4 h-4 rounded-full bg-[#13161C] shadow';
+        if (state.testedOnly) {
+          desc.textContent = `Armed · ${state.symbol} ${TESTED_RULES[state.symbol].tf} rule`;
+          return;
+        }
         const inKz = sessionInfo().kind === 'kz' && marketStatus(state.symbol).open;
         desc.textContent = inKz ? 'Armed · watching KZ' : 'Armed · waits for KZ';
       }
@@ -3786,7 +3830,7 @@
             win.push({ t: cur.t, open: cur.open, high: cur.open, low: cur.open, close: cur.open });
             const a = analyze(symbol, tf, { candles: win, htfBias: htfSeries ? htfSeries[i] : null, date });
             if (a && a.levels && a.levels.rr >= MIN_RR && (a.signal === 'BUY' || a.signal === 'SELL')) {
-              sigs[i] = { signal: a.signal, conf: a.confidence, L: a.levels };
+              sigs[i] = { signal: a.signal, conf: a.confidence, L: a.levels, tested: Boolean(TESTED_RULES[symbol] && TESTED_RULES[symbol].tf === tf && TESTED_RULES[symbol].check(a)) };
             }
           }
           if (i % 120 === 0) {
@@ -3954,14 +3998,16 @@
         const head = ['GATE', 'TRADES', 'WIN%', 'AVG R', 'NET R', 'MAX DD']
           .map(c => `<div class="text-[#94A3B8]">${c}</div>`)
           .join('');
-        const rows = ['low', 'medium', 'high']
+        const myGate = state.testedOnly ? 'tested' : state.riskLevel;
+        const gateName = g => (g === 'tested' ? 'TESTED' : RISK_GATES[g].name);
+        const rows = ['tested', 'low', 'medium', 'high']
           .map(g => {
             const st = btStats(R.trades[g], key);
-            const mine = g === state.riskLevel;
+            const mine = g === myGate;
             const col = st.exp > 0 ? 'text-[#34D399]' : st.exp < 0 ? 'text-[#F43F5E]' : 'text-[#CBD5E1]';
             const cls = mine ? 'text-white font-extrabold' : 'text-[#CBD5E1]';
             return `
-              <div class="${cls}">${RISK_GATES[g].name.slice(0, 4)}${mine ? ' ●' : ''}</div>
+              <div class="${cls}">${gateName(g).slice(0, 4)}${mine ? ' ●' : ''}</div>
               <div class="${cls}">${st.n}</div>
               <div class="${cls}">${st.n ? st.winRate.toFixed(0) : '—'}</div>
               <div class="${col} font-bold">${st.n ? fR(st.exp) : '—'}</div>
@@ -3971,9 +4017,9 @@
           .join('');
         $('btTable').innerHTML = `<div class="grid grid-cols-6 gap-y-1.5 gap-x-1 font-mono text-[10px] tabular-nums">${head}${rows}</div>`;
 
-        const mineTrades = R.trades[state.riskLevel];
+        const mineTrades = R.trades[myGate];
         const ms = btStats(mineTrades, key);
-        $('btCurveLabel').textContent = `EQUITY CURVE (R) · ${RISK_GATES[state.riskLevel].name} · PF ${ms.pf === Infinity ? '∞' : ms.pf.toFixed(2)} · WORST RUN ${ms.worst} LOSSES`;
+        $('btCurveLabel').textContent = `EQUITY CURVE (R) · ${gateName(myGate)} · PF ${ms.pf === Infinity ? '∞' : ms.pf.toFixed(2)} · WORST RUN ${ms.worst} LOSSES`;
         drawBtCurve(mineTrades, key);
 
         $('btTrades').innerHTML = mineTrades.length
@@ -3992,11 +4038,13 @@
               .join('')
           : '<div class="font-mono text-[10px] text-[#94A3B8]">No trades passed this gate in the tested period.</div>';
 
-        const warn = ms.n < 30 ? `<span class="text-[#F59E0B] font-bold">Only ${ms.n} trades at your gate — too few to trust; test more bars or another timeframe. </span>` : '';
+        const ruleTf = TESTED_RULES[R.symbol]?.tf;
+        const ruleNote = myGate === 'tested' && ruleTf !== R.tf ? `<span class="text-[#00E5FF] font-bold">Tested rules only trade ${R.symbol} on ${ruleTf} — run ${ruleTf} to see them. </span>` : '';
+        const warn = ruleNote ? ruleNote : ms.n < 30 ? `<span class="text-[#F59E0B] font-bold">Only ${ms.n} trades at your gate — too few to trust; test more bars or another timeframe. </span>` : '';
         $('btNotes').innerHTML =
           `${warn}${R.symbol} ${R.tf} · ${R.bars} bars (${esc(timeLabel(R.from))} → ${esc(timeLabel(R.to))}) · ${R.pivot}B pivots · ${R.signals} raw signals. ` +
           `Costs ${R.symbol === 'XAUUSD' ? `$${R.spread.toFixed(2)}` : `${(R.spread * 10000).toFixed(1)} pip`} per trade are included. ` +
-          `One position at a time; LIMIT orders expire after ${BT_LIMIT_EXPIRY} bars (${R.expired[state.riskLevel]} expired at your gate); ` +
+          `One position at a time; LIMIT orders expire after ${BT_LIMIT_EXPIRY} bars (${R.expired[myGate]} expired at your gate); ` +
           `if stop and target fall in the same bar it counts as a loss; trades close at market after ${BT_MAX_HOLD} bars. ` +
           `Data: ${esc(R.sourceLabel)}. Past results don't guarantee future ones.`;
         $('btResults').classList.remove('hidden');
@@ -4021,6 +4069,9 @@
           trades[g] = res.trades;
           expired[g] = res.expired;
         });
+        const testedRes = simulateGate(bars, sigs.map(x => (x && x.tested ? x : null)), 0, spread);
+        trades.tested = testedRes.trades;
+        expired.tested = testedRes.expired;
         bt.result = {
           symbol,
           tf,
@@ -4492,6 +4543,7 @@
         accountBalance: state.accountBalance,
         riskPercent: state.riskPercent,
         riskLevel: state.riskLevel,
+        testedOnly: state.testedOnly,
         pivotLen: state.pivotLen,
         autoSignalOn: state.autoSignalOn,
         tdKey: state.tdKey
@@ -4524,7 +4576,9 @@
         if (rs && Number(remote.settingsAt) > state.settingsAt) {
           if (Number(rs.accountBalance) >= 100) state.accountBalance = Number(rs.accountBalance);
           if (Number(rs.riskPercent) > 0) state.riskPercent = clamp(Number(rs.riskPercent), 0.25, 5);
-          if (RISK_GATES[rs.riskLevel]) applyRiskGateUI(rs.riskLevel);
+          if (RISK_GATES[rs.riskLevel]) state.riskLevel = rs.riskLevel;
+          if (typeof rs.testedOnly === 'boolean') state.testedOnly = rs.testedOnly;
+          applyRiskGateUI(state.testedOnly ? 'tested' : state.riskLevel);
           if ([2, 3, 5].includes(Number(rs.pivotLen)) && Number(rs.pivotLen) !== state.pivotLen) applyPivotLenUI(Number(rs.pivotLen));
           if (typeof rs.autoSignalOn === 'boolean') state.autoSignalOn = rs.autoSignalOn;
           if (typeof rs.tdKey === 'string' && rs.tdKey !== state.tdKey) switchDataSource(rs.tdKey);
@@ -4679,7 +4733,7 @@
       $('activeAssetDesc').textContent = assetDesc(state.symbol);
       updateTfPills();
       applyPivotLenUI(state.pivotLen);
-      applyRiskGateUI(state.riskLevel);
+      applyRiskGateUI(state.testedOnly ? 'tested' : state.riskLevel);
       updateSessionClock();
       setInterval(updateSessionClock, 30000);
       updateBarCountdown();
