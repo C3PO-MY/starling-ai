@@ -753,19 +753,20 @@
           <button id="runBacktestBtn" type="button" class="grad-violet-magenta px-4 py-2.5 rounded-2xl text-white font-display font-extrabold text-xs disabled:opacity-50">Run</button>
         </div>
         <div class="flex items-center gap-2">
-          <label class="neu-btn flex-1 py-2 rounded-2xl text-center text-[#34D399] font-mono text-[10.5px] font-bold cursor-pointer" title="Backtest on candles exported from your MT5 broker">
+          <label class="neu-btn flex-1 py-2 rounded-2xl text-center text-[#34D399] font-mono text-[10.5px] font-bold cursor-pointer" title="Load candles exported from your MT5 broker. Saved on this device: from then on Run uses them instead of Binance.">
             ⇪ Import MT5 CSV
-            <input id="btCsvInput" type="file" accept=".csv,.txt" class="hidden" />
+            <input id="btCsvInput" type="file" accept=".csv,.txt" multiple class="hidden" />
           </label>
           <select id="btCsvTz" title="Time zone of the CSV's timestamps (ignored for the Starling exporter, which writes UTC)" class="neu-inset-sm px-2 py-2 font-mono text-[10px] text-[#E2E8F0] bg-[#181B22] focus:outline-none">
+            <option value="eet" selected>CSV time: broker (EET, auto summer time)</option>
             <option value="0">CSV time: UTC</option>
             <option value="1">UTC+1</option>
-            <option value="2">UTC+2 (server)</option>
-            <option value="3">UTC+3 (server)</option>
+            <option value="2">UTC+2</option>
+            <option value="3">UTC+3</option>
           </select>
         </div>
         <div id="btProgress" class="hidden neu-inset-sm h-2 overflow-hidden"><div id="btProgressBar" class="h-full grad-cyan-blue transition-all" style="width: 0%"></div></div>
-        <p id="btStatus" class="font-mono text-[10px] text-[#CBD5E1] leading-relaxed">Replays the AI engine over real Binance history with your current pivot setting, simulates every signal it would have given, and compares all three signal gates.</p>
+        <p id="btStatus" class="font-mono text-[10px] text-[#CBD5E1] leading-relaxed">Replays the AI engine bar by bar. Import your MT5 CSVs once (Starling exporter or File → Export bars) and Run uses them instead of Binance, simulates every signal it would have given, and compares all three signal gates.</p>
 
         <div id="btResults" class="hidden space-y-3">
           <div id="btModelPills" class="neu-inset p-1.5 grid grid-cols-3 gap-1.5">
@@ -4039,10 +4040,84 @@
         renderBacktest();
       }
 
+      // ---- MT5 candles saved on this device (IndexedDB): Run uses them instead of Binance ----
+      const MT5_DB = 'starling_mt5_bars_v1';
+      function mt5Db() {
+        return new Promise((res, rej) => {
+          const r = indexedDB.open(MT5_DB, 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('bars');
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => rej(r.error);
+        });
+      }
+      async function mt5Save(symbol, tf, rec) {
+        try {
+          const db = await mt5Db();
+          await new Promise((res, rej) => {
+            const tx = db.transaction('bars', 'readwrite');
+            tx.objectStore('bars').put(rec, `${symbol}_${tf}`);
+            tx.oncomplete = res;
+            tx.onerror = () => rej(tx.error);
+          });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      async function mt5Load(symbol, tf) {
+        try {
+          const db = await mt5Db();
+          return await new Promise(res => {
+            const r = db.transaction('bars').objectStore('bars').get(`${symbol}_${tf}`);
+            r.onsuccess = () => res(r.result || null);
+            r.onerror = () => res(null);
+          });
+        } catch (e) {
+          return null;
+        }
+      }
+      async function mt5Clear() {
+        try {
+          const db = await mt5Db();
+          db.transaction('bars', 'readwrite').objectStore('bars').clear();
+        } catch (e) {}
+      }
+
       async function runBacktest() {
         const runId = ++bt.runId;
         const symbol = state.symbol;
         const tf = bt.tf;
+        const saved = await mt5Load(symbol, tf);
+        if (saved && saved.bars && saved.bars.length >= BARS + 100) {
+          const btn0 = $('runBacktestBtn');
+          btn0.disabled = true;
+          $('btResults').classList.add('hidden');
+          try {
+            const bars = saved.bars.slice(-(bt.bars + BARS));
+            const htf = HIGHER_TF[tf];
+            let htfBars = null;
+            if (htf) {
+              const hs = await mt5Load(symbol, htf);
+              htfBars = hs && hs.bars && hs.bars.length >= 30 ? hs.bars : aggregateBars(saved.bars, htf);
+            }
+            setBtProgress(`Using your MT5 candles (${saved.name}, saved ${new Date(saved.savedAt).toLocaleDateString()})…`, 0.25);
+            await runEngineBacktest({
+              runId,
+              symbol,
+              tf,
+              bars,
+              htfBars,
+              spread: saved.spread || BT_SPREAD[symbol],
+              csv: true,
+              sourceLabel: `your MT5 broker candles (${saved.name}, saved on this device)${saved.spread ? ', broker median spread used as cost' : ''}`
+            });
+          } catch (e) {
+            if (runId === bt.runId) setBtProgress(`Couldn't run on your saved MT5 candles (${e.message}).`, null);
+          } finally {
+            if (runId === bt.runId) btn0.disabled = false;
+          }
+          return;
+        }
         const asset = MARKET_DATA[symbol];
         const htf = HIGHER_TF[tf];
         const src = usingTd() ? 'Twelve Data' : 'Binance';
@@ -4073,7 +4148,15 @@
       // ---- MT5 CSV import ------------------------------------------------------
       // Accepts the Starling exporter (time_utc ISO, open, high, low, close[, spread_price])
       // and MT5's own "Export bars" files (<DATE> <TIME> <OPEN> <HIGH> <LOW> <CLOSE> ... <SPREAD>).
-      function parseCandleCsv(text, offsetHours) {
+      const MT5_POINT = { XAUUSD: 0.01, EURUSD: 0.00001 };
+      // Hours that Europe/Athens (EET/EEST, the usual MT5 server zone) is ahead of UTC at UTC time t
+      function eetOffsetHours(t) {
+        const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Athens', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(t));
+        const g = type => Number(p.find(x => x.type === type).value);
+        return Math.round((Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute')) - t) / 3600000);
+      }
+
+      function parseCandleCsv(text, offsetHours, symbol) {
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         if (lines.length < 50) throw new Error('file has too few rows');
         const delim = lines[0].includes('\t') ? '\t' : lines[0].includes(';') ? ';' : ',';
@@ -4088,11 +4171,16 @@
         let iL;
         let iC;
         let iSpread = -1;
+        let spreadMul = 1;
         if (hasHeader) {
           iDate = col('date');
           iTime = ['time_utc', 'time', 'datetime', 'timestamp'].map(col).find(i => i >= 0);
           [iO, iH, iL, iC] = ['open', 'high', 'low', 'close'].map(col);
           iSpread = col('spread_price');
+          if (iSpread < 0 && col('spread') >= 0 && MT5_POINT[symbol]) {
+            iSpread = col('spread'); // MT5 "Export bars": spread in points
+            spreadMul = MT5_POINT[symbol];
+          }
           if ([iTime, iO, iH, iL, iC].some(i => i == null || i < 0)) throw new Error('could not find time/open/high/low/close columns');
         } else {
           const cells = lines[0].split(delim);
@@ -4121,10 +4209,11 @@
           const c = line.split(delim);
           const { t, zulu } = parseT(iDate >= 0 ? c[iDate] : null, c[iTime]);
           if (zulu) anyZulu = true;
-          const bar = { t: zulu ? t : t - offsetHours * 3600000, open: parseFloat(c[iO]), high: parseFloat(c[iH]), low: parseFloat(c[iL]), close: parseFloat(c[iC]) };
+          const off = offsetHours === 'eet' ? eetOffsetHours(t - 2 * 3600000) : Number(offsetHours) || 0;
+          const bar = { t: zulu ? t : t - off * 3600000, open: parseFloat(c[iO]), high: parseFloat(c[iH]), low: parseFloat(c[iL]), close: parseFloat(c[iC]) };
           if (isFinite(bar.t) && bar.close > 0 && bar.high >= bar.low) out.push(bar);
           if (iSpread >= 0) {
-            const sp = parseFloat(c[iSpread]);
+            const sp = parseFloat(c[iSpread]) * spreadMul;
             if (sp > 0) spreads.push(sp);
           }
         });
@@ -4159,6 +4248,30 @@
         return out;
       }
 
+      async function importCsvFiles(files) {
+        const list = Array.from(files || []);
+        if (!list.length) return;
+        const tz = $('btCsvTz').value;
+        const savedNames = [];
+        let target = null;
+        for (const f of list) {
+          try {
+            const up = f.name.toUpperCase();
+            const sym = /XAU|GOLD/.test(up) ? 'XAUUSD' : /EUR/.test(up) ? 'EURUSD' : state.symbol;
+            const parsed = parseCandleCsv(await f.text(), tz, sym);
+            const tf = detectTf(parsed.bars);
+            if (!tf || parsed.bars.length < BARS + 100) continue;
+            const bars = parsed.bars.slice(-30000);
+            const ok = await mt5Save(sym, tf, { bars, spread: parsed.medianSpread, name: f.name, savedAt: Date.now(), utc: parsed.utcFile });
+            if (ok) savedNames.push(`${sym} ${tf}`);
+            const rank = (sym === state.symbol ? 2 : 0) + (tf === bt.tf ? 1 : 0);
+            if (!target || rank > target.rank) target = { f, sym, tf, rank };
+          } catch (e) {}
+        }
+        if (savedNames.length) setBtProgress(`Saved on this device: ${savedNames.join(', ')}. Run now uses these MT5 candles instead of Binance.`, null);
+        await importCsvBacktest(target ? target.f : list[0]);
+      }
+
       async function importCsvBacktest(file) {
         const runId = ++bt.runId;
         const btn = $('runBacktestBtn');
@@ -4167,14 +4280,14 @@
         try {
           setBtProgress(`Reading ${file.name}…`, 0.05);
           const text = await file.text();
-          const parsed = parseCandleCsv(text, Number($('btCsvTz').value) || 0);
+          const name = file.name.toUpperCase();
+          const symbol = /XAU|GOLD/.test(name) ? 'XAUUSD' : /EUR/.test(name) ? 'EURUSD' : state.symbol;
+          const parsed = parseCandleCsv(text, $('btCsvTz').value, symbol);
           let bars = parsed.bars;
           if (bars.length < BARS + 100) throw new Error(`only ${bars.length} usable bars`);
           const tf = detectTf(bars);
           if (!tf) throw new Error('timeframe must be M5, M15, H1 or H4');
           if (bars.length > 30000) bars = bars.slice(-30000);
-          const name = file.name.toUpperCase();
-          const symbol = /XAU|GOLD/.test(name) ? 'XAUUSD' : /EUR/.test(name) ? 'EURUSD' : state.symbol;
           const htf = HIGHER_TF[tf];
           const htfBars = htf ? aggregateBars(bars, htf) : null; // higher-TF filter built from the same broker candles
           const spread = parsed.medianSpread || BT_SPREAD[symbol];
@@ -4188,7 +4301,7 @@
             htfBars,
             spread,
             csv: true,
-            sourceLabel: `your MT5 export ${file.name} (${parsed.utcFile ? 'UTC' : `UTC+${$('btCsvTz').value}`} timestamps)${parsed.medianSpread ? ', broker median spread used as cost' : ''}`
+            sourceLabel: `your MT5 export ${file.name} (${parsed.utcFile ? 'UTC' : $('btCsvTz').value === 'eet' ? 'broker EET' : `UTC+${$('btCsvTz').value}`} timestamps)${parsed.medianSpread ? ', broker median spread used as cost' : ''}`
           });
         } catch (e) {
           if (runId !== bt.runId) return;
@@ -4209,7 +4322,7 @@
           renderBacktest();
         } else {
           $('btResults').classList.add('hidden');
-          setBtProgress(`Replays the AI engine over ${usingTd() ? `Twelve Data ${TD_SYMBOL[state.symbol]} spot` : `Binance ${MARKET_DATA[state.symbol].restSymbol} proxy`} history (or your own MT5 CSV) with your ${state.pivotLen}B pivot setting, simulates every signal it would have given, and compares all three signal gates.`, null);
+          setBtProgress(`Replays the AI engine over ${usingTd() ? `Twelve Data ${TD_SYMBOL[state.symbol]} spot` : `Binance ${MARKET_DATA[state.symbol].restSymbol} proxy`} history with your ${state.pivotLen}B pivot setting — or, once you import them, your own MT5 candles (recommended: Binance proxies are not your broker), simulates every signal it would have given, and compares all three signal gates.`, null);
         }
         btModal.classList.remove('hidden');
       }
@@ -4223,8 +4336,7 @@
       });
       $('runBacktestBtn').addEventListener('click', runBacktest);
       $('btCsvInput').addEventListener('change', e => {
-        const f = e.target.files && e.target.files[0];
-        if (f) importCsvBacktest(f);
+        importCsvFiles(e.target.files);
       });
       document.querySelectorAll('.bt-tf').forEach(b =>
         b.addEventListener('click', () => {
