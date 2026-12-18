@@ -957,7 +957,7 @@
         tag: 'TESTED RULES',
         color: 'text-[#00E5FF]',
         desc:
-          '<span class="text-white font-semibold">Tested Rules:</span> Only the two setups that were profitable on your MT5 broker data are unlocked — <strong class="text-white">Gold M15 inside the killzones</strong> (≥50% confidence) and <strong class="text-white">EUR/USD H4 with a structure break plus a liquidity sweep</strong>. Every other timeframe stays in WAIT. Still ≥2.5R. Forward-test on demo before going live.'
+          '<span class="text-white font-semibold">Tested Rules:</span> Only the two strongest backtested setups are unlocked — <strong class="text-white">Gold M15 inside the killzones</strong> (≥50% confidence) and <strong class="text-white">EUR/USD H4 with a structure break plus a liquidity sweep</strong>. Every other timeframe stays in WAIT. Still ≥2.5R. <span class="text-[#F59E0B] font-semibold">Not proven:</span> both were near break-even over 2023–2026 and lost money in 2024 — demo / paper trading only.'
       };
       const activeGate = () => (state.testedOnly ? TESTED_GATE : RISK_GATES[state.riskLevel]);
 
