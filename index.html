@@ -749,10 +749,11 @@
           <button type="button" data-bt-tf="H4" class="bt-tf py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">H4</button>
         </div>
         <div class="flex items-center gap-2">
-          <div id="btBarsPills" class="neu-inset p-1.5 grid grid-cols-3 gap-1.5 flex-1">
-            <button type="button" data-bt-bars="1000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">1000 bars</button>
-            <button type="button" data-bt-bars="3000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">3000 bars</button>
-            <button type="button" data-bt-bars="4800" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">4800 bars</button>
+          <div id="btBarsPills" class="neu-inset p-1.5 grid grid-cols-4 gap-1.5 flex-1">
+            <button type="button" data-bt-bars="1000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">1000</button>
+            <button type="button" data-bt-bars="3000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">3000</button>
+            <button type="button" data-bt-bars="4800" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">4800</button>
+            <button type="button" data-bt-bars="0" title="Every bar in your imported MT5 file (up to 30,000). Without an import, the online source's maximum of 4,800." class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">All</button>
           </div>
           <button id="runBacktestBtn" type="button" class="grad-violet-magenta px-4 py-2.5 rounded-2xl text-white font-display font-extrabold text-xs disabled:opacity-50">Run</button>
         </div>
@@ -3767,7 +3768,7 @@
       const BT_SPREAD = { XAUUSD: 0.3, EURUSD: 0.0001 };
       const BT_LIMIT_EXPIRY = 10; // bars a LIMIT order stays working
       const BT_MAX_HOLD = 150; // bars before a trade is closed at market
-      const bt = { tf: null, bars: 3000, model: 'full', runId: 0, result: null };
+      const bt = { tf: null, bars: 0, model: 'full', runId: 0, result: null };
       const btModal = $('backtestModal');
 
       async function fetchHistoryPage(endpoint, asset, tf, limit, endTime) {
@@ -4157,7 +4158,7 @@
           btn0.disabled = true;
           $('btResults').classList.add('hidden');
           try {
-            const bars = saved.bars.slice(-(bt.bars + BARS));
+            const bars = bt.bars ? saved.bars.slice(-(bt.bars + BARS)) : saved.bars; // 0 = All
             const htf = HIGHER_TF[tf];
             let htfBars = null;
             if (htf) {
@@ -4189,8 +4190,9 @@
         btn.disabled = true;
         $('btResults').classList.add('hidden');
         try {
-          setBtProgress(`Fetching ${bt.bars} ${tf} bars from ${src}…`, 0.02);
-          const bars = await fetchHistory(asset, tf, bt.bars + BARS, p => setBtProgress(`Fetching ${tf} history… ${Math.round(p * 100)}%`, 0.02 + 0.2 * p));
+          const want = bt.bars || 4800; // "All" online = the source's maximum
+          setBtProgress(`Fetching ${want} ${tf} bars from ${src}…`, 0.02);
+          const bars = await fetchHistory(asset, tf, want + BARS, p => setBtProgress(`Fetching ${tf} history… ${Math.round(p * 100)}%`, 0.02 + 0.2 * p));
           if (runId !== bt.runId) return;
           if (bars.length < BARS + 100) throw new Error(`only ${bars.length} bars returned`);
           let htfBars = null;
