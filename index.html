@@ -422,7 +422,7 @@
         </div>
       </div>
 
-      <div class="neu-card p-3.5">
+      <div class="neu-card p-3.5 hidden">
         <div class="flex items-center justify-between mb-2.5">
           <span class="font-mono text-[10px] font-bold tracking-wider text-[#CBD5E1] uppercase">AI SIGNAL GATE</span>
           <span id="riskThresholdTag" class="neu-inset-sm px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#F59E0B]">MIN 50% CONF</span>
@@ -742,14 +742,14 @@
       </div>
 
       <div class="p-4 space-y-3 overflow-y-auto flex-1">
-        <div id="btTfPills" class="neu-inset p-1.5 grid grid-cols-4 gap-1.5">
+        <div id="btTfPills" class="hidden neu-inset p-1.5 grid grid-cols-4 gap-1.5">
           <button type="button" data-bt-tf="M5" class="bt-tf py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">M5</button>
           <button type="button" data-bt-tf="M15" class="bt-tf py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">M15</button>
           <button type="button" data-bt-tf="H1" class="bt-tf py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">H1</button>
           <button type="button" data-bt-tf="H4" class="bt-tf py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">H4</button>
         </div>
         <div class="flex items-center gap-2">
-          <div id="btBarsPills" class="neu-inset p-1.5 grid grid-cols-4 gap-1.5 flex-1">
+          <div id="btBarsPills" class="invisible neu-inset p-1.5 grid grid-cols-4 gap-1.5 flex-1">
             <button type="button" data-bt-bars="1000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">1000</button>
             <button type="button" data-bt-bars="3000" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">3000</button>
             <button type="button" data-bt-bars="4800" class="bt-bars py-1.5 rounded-xl font-mono text-[10.5px] font-bold text-[#CBD5E1]">4800</button>
@@ -771,10 +771,10 @@
           </select>
         </div>
         <div id="btProgress" class="hidden neu-inset-sm h-2 overflow-hidden"><div id="btProgressBar" class="h-full grad-cyan-blue transition-all" style="width: 0%"></div></div>
-        <p id="btStatus" class="font-mono text-[10px] text-[#CBD5E1] leading-relaxed">Replays the AI engine bar by bar. Import your MT5 CSVs once (Starling exporter or File → Export bars) and Run uses them instead of Binance, simulates every signal it would have given, and compares all three signal gates.</p>
+        <p id="btStatus" class="font-mono text-[10px] text-[#CBD5E1] leading-relaxed">Replays the demo bot's strategies bar by bar. Import your MT5 CSVs once (all 8 files from Documents\starling-exports) and Run uses them instead of Binance, simulates every signal it would have given, and compares all three signal gates.</p>
 
         <div id="btResults" class="hidden space-y-3">
-          <div id="btModelPills" class="neu-inset p-1.5 grid grid-cols-3 gap-1.5">
+          <div id="btModelPills" class="hidden neu-inset p-1.5 grid grid-cols-3 gap-1.5">
             <button type="button" data-bt-model="full" class="bt-model py-1.5 rounded-xl font-mono text-[10px] font-bold text-[#CBD5E1]">Hold to TP2</button>
             <button type="button" data-bt-model="tp1" class="bt-model py-1.5 rounded-xl font-mono text-[10px] font-bold text-[#CBD5E1]">Exit at TP1</button>
             <button type="button" data-bt-model="half" class="bt-model py-1.5 rounded-xl font-mono text-[10px] font-bold text-[#CBD5E1]">½ TP1 + BE</button>
@@ -985,7 +985,7 @@
         symbol: saved?.symbol === 'EURUSD' ? 'EURUSD' : 'XAUUSD',
         timeframe: TFS.includes(saved?.timeframe) ? saved.timeframe : 'H4',
         riskLevel: ['low', 'medium', 'high'].includes(saved?.riskLevel) ? saved.riskLevel : 'medium',
-        testedOnly: saved?.testedOnly !== false, // tested rules are the default
+        testedOnly: false, // 18 Dec: the tested SMC rules were dropped; the bot's strategies replace them
         pivotLen: [2, 3, 5].includes(Number(saved?.pivotLen)) ? Number(saved.pivotLen) : 3,
         accountBalance: Number(saved?.accountBalance) >= 100 ? Number(saved.accountBalance) : 10000,
         riskPercent: Number(saved?.riskPercent) > 0 ? Math.min(5, Math.max(0.25, Number(saved.riskPercent))) : 1.0,
@@ -1077,7 +1077,7 @@
       // -----------------------------------------------------------------------
       const $ = id => document.getElementById(id);
       const fmt = (v, d) => Number(v).toFixed(d);
-      const fmtS = (sym, v) => fmt(v, MARKET_DATA[sym].decimals);
+      const fmtS = (sym, v) => (v == null || !isFinite(v) ? '—' : fmt(v, MARKET_DATA[sym].decimals));
       const pipsOf = (sym, dist) => Math.abs(dist) * MARKET_DATA[sym].pipFactor;
       const pipsTxt = (sym, dist) => `${pipsOf(sym, dist).toFixed(1)} pips`;
       const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -1351,13 +1351,6 @@
         return null;
       }
 
-      function quickBias(symbol, tf) {
-        const entry = state.store[symbol]?.[tf];
-        if (!entry || entry.candles.length < 30) return 'flat';
-        const closed = entry.candles.slice(0, -1);
-        return scanStructure(closed, findPivots(closed, state.pivotLen), state.pivotLen).trend || 'flat';
-      }
-
       function scoreSide(dir, ctx) {
         const { symbol, tf, closed, n, price, atr, rsi, breaks, sweeps, htfTf, htfBias, session } = ctx;
         const isBull = dir === 'bull';
@@ -1551,158 +1544,745 @@
         };
       }
 
-      // ov (backtest only): { candles, htfBias, date } — a historical window instead of the live store
-      function analyze(symbol, tf, ov = null) {
-        const entry = ov ? { candles: ov.candles, live: true } : state.store[symbol]?.[tf];
+      // ===== BOT STRATEGY ENGINE (18 Dec): the demo bot's rules, ported from the Python bot =====
+      // Bars: {t (UTC ms, candle OPEN time), open, high, low, close}, oldest first, CLOSED candles only.
+      const BOT = (() => {
+        const PIP = { EURUSD: 0.0001, XAUUSD: 0.1 };
+        const H = 3600000;
+        const fmtCache = {};
+        function parts(t, tz) {
+          const f = (fmtCache[tz] = fmtCache[tz] || new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', weekday: 'short', hourCycle: 'h23' }));
+          const p = {};
+          f.formatToParts(new Date(t)).forEach(x => (p[x.type] = x.value));
+          const wd = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday];
+          return { y: +p.year, mo: +p.month, d: +p.day, h: +p.hour % 24, mi: +p.minute, wd, mins: (+p.hour % 24) * 60 + +p.minute, date: `${p.year}-${p.month}-${p.day}` };
+        }
+        const offCache = new Map();
+        // hours the broker server clock (Europe/Athens, EET/EEST) is ahead of UTC at UTC time t
+        function eetOff(t) {
+          const k = Math.floor(t / (6 * H));
+          if (offCache.has(k)) return offCache.get(k);
+          const p = parts(t, 'Europe/Athens');
+          const off = Math.round((Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - t) / H);
+          offCache.set(k, off);
+          return off;
+        }
+        const server = t => parts(t, 'Europe/Athens');
+        const myt = t => {
+          const d = new Date(t + 8 * H);
+          return { h: d.getUTCHours(), wd: (d.getUTCDay() + 6) % 7, mins: d.getUTCHours() * 60 + d.getUTCMinutes() };
+        };
+
+        // ---- indicators (same formulas as pandas ewm(adjust=False) / rolling in the bot) ----
+        function ema(v, span) {
+          const a = 2 / (span + 1), o = new Array(v.length);
+          o[0] = v[0];
+          for (let i = 1; i < v.length; i++) o[i] = a * v[i] + (1 - a) * o[i - 1];
+          return o;
+        }
+        function ewmA(v, alpha) {
+          const o = new Array(v.length);
+          let s = null;
+          for (let i = 0; i < v.length; i++) {
+            if (v[i] == null || Number.isNaN(v[i])) { o[i] = s; continue; }
+            s = s == null ? v[i] : alpha * v[i] + (1 - alpha) * s;
+            o[i] = s;
+          }
+          return o;
+        }
+        function trueRange(b) {
+          return b.map((x, i) => (i === 0 ? x.high - x.low : Math.max(x.high - x.low, Math.abs(x.high - b[i - 1].close), Math.abs(x.low - b[i - 1].close))));
+        }
+        function rsiArr(c, n) {
+          const d = c.map((x, i) => (i ? x - c[i - 1] : null));
+          const up = ewmA(d.map(x => (x == null ? null : Math.max(x, 0))), 1 / n);
+          const dn = ewmA(d.map(x => (x == null ? null : Math.max(-x, 0))), 1 / n);
+          return up.map((u, i) => (u == null ? null : dn[i] === 0 ? 100 : 100 - 100 / (1 + u / dn[i])));
+        }
+        function adxArr(b, atr) {
+          const pdm = [0], ndm = [0];
+          for (let i = 1; i < b.length; i++) {
+            const um = b[i].high - b[i - 1].high, dm = b[i - 1].low - b[i].low;
+            pdm.push(um > dm && um > 0 ? um : 0);
+            ndm.push(dm > um && dm > 0 ? dm : 0);
+          }
+          pdm[0] = null; ndm[0] = null;   // pandas: first diff is NaN
+          const p = ewmA(pdm, 1 / 14), n = ewmA(ndm, 1 / 14);
+          const dx = p.map((x, i) => (x == null ? null : (100 * Math.abs(100 * x / atr[i] - 100 * n[i] / atr[i])) / (100 * x / atr[i] + 100 * n[i] / atr[i])));
+          return ewmA(dx, 1 / 14);
+        }
+        const closes = b => b.map(x => x.close);
+
+        // ---- candles: broker-time H4 / D1 from H1 (MT5 cuts H4 and days at broker midnight) ----
+        function aggregate(bars, ms) {
+          const out = [];
+          bars.forEach(b => {
+            const off = eetOff(b.t) * H;
+            const k = Math.floor((b.t + off) / ms) * ms - off;
+            const last = out[out.length - 1];
+            if (last && last.t === k) {
+              last.high = Math.max(last.high, b.high); last.low = Math.min(last.low, b.low); last.close = b.close; last.n++;
+            } else out.push({ t: k, open: b.open, high: b.high, low: b.low, close: b.close, n: 1 });
+          });
+          return out;
+        }
+        const brokerH4 = h1 => aggregate(h1, 4 * H).filter(x => x.n >= 2);
+        const brokerD1 = h1 => aggregate(h1, 24 * H).filter(x => x.n >= 6);
+
+        // ---- the bot's trading-hours checks ----
+        function inSession(t) {   // London 08-17, New York 08-12 (local), or from 09:00 MYT until London opens
+          const L = parts(t, 'Europe/London'), N = parts(t, 'America/New_York');
+          if (L.wd < 5 && L.mins >= 480 && L.mins < 1020) return true;
+          if (N.wd < 5 && N.mins >= 480 && N.mins < 720) return true;
+          return myt(t).mins >= 540 && L.wd < 5 && L.mins < 480;
+        }
+        function fvgHours(t) {    // FVG's own hours: 08:00-23:59 MYT, or 00:00-17:00 New York
+          const m = myt(t), N = parts(t, 'America/New_York');
+          return (m.wd < 5 && m.mins >= 480 && m.mins < 1439) || (N.wd < 5 && N.mins < 1020);
+        }
+        function preClose(t) {    // no new trades from 14:00 New York on Friday (FTMO weekend rule) or on Saturday
+          const N = parts(t, 'America/New_York');
+          return N.wd === 5 || (N.wd === 4 && N.mins >= 840);
+        }
+        const goldBlocked = t => { const m = myt(t); return m.h === 20 || m.wd === 4; };   // gold: no 20:00 MYT, no Friday (MYT)
+        const trendSkipHour = t => [10, 11, 20].includes(myt(t).h);
+
+        // ---- strategy 1: London trap (EURUSD M15) ----
+        function trapSignal(m15, i) {
+          const bar = m15[i], pip = PIP.EURUSD, s = server(bar.t);
+          if (!(s.h >= 9 && s.h < 13)) return null;
+          let ah = -Infinity, al = Infinity, n = 0;
+          for (let j = i; j >= 0 && j > i - 60; j--) {
+            const p = server(m15[j].t);
+            if (p.date !== s.date) { if (p.date < s.date) break; continue; }
+            if (p.h >= 2 && p.h < 9) { ah = Math.max(ah, m15[j].high); al = Math.min(al, m15[j].low); n++; }
+          }
+          if (n < 8) return null;
+          const rng = (ah - al) / pip;
+          if (rng < 12 || rng > 50) return null;
+          const { open: o, high: h, low: l, close: c } = bar, span = h - l;
+          if (span <= 0) return null;
+          const body = Math.max(Math.abs(c - o), 0.1 * pip), lower = Math.min(o, c) - l, upper = h - Math.max(o, c);
+          if (l < al && c > al && lower / body >= 2 && Math.min(o, c) >= l + 0.45 * span) {
+            const entry = h + pip, sl = l - 15 * pip;
+            return { dir: 'BUY', entry, sl, tp: entry + 2 * (entry - sl), box: [al, ah], day: s.date, why: `Swept the Asian low ${al.toFixed(5)} (box ${rng.toFixed(0)} pips), M15 pin closed back inside` };
+          }
+          if (h > ah && c < ah && upper / body >= 2 && Math.max(o, c) <= h - 0.45 * span) {
+            const entry = l - pip, sl = h + 15 * pip;
+            return { dir: 'SELL', entry, sl, tp: entry - 2 * (sl - entry), box: [al, ah], day: s.date, why: `Swept the Asian high ${ah.toFixed(5)} (box ${rng.toFixed(0)} pips), M15 pin closed back inside` };
+          }
+          return null;
+        }
+
+        // ---- strategy 2: gold EMA-MACD (XAUUSD M15) ----
+        function gemacdInd(m15) {
+          const c = closes(m15), tr = trueRange(m15), m12 = ema(c, 12), m26 = ema(c, 26);
+          const macd = c.map((_, i) => m12[i] - m26[i]);
+          return { ef: ema(c, 9), es: ema(c, 21), atr: ewmA(tr, 1 / 14), macd, sig: ema(macd, 9) };
+        }
+        function gemacdSignal(m15, I, i) {
+          if (i < 60) return null;
+          const { ef: EF, es: ES, atr: A, macd: M, sig: S } = I;
+          let k = 0;
+          if (EF[i] > ES[i] && EF[i] > EF[i - 3] && ES[i] > ES[i - 3]) k = 1;
+          else if (EF[i] < ES[i] && EF[i] < EF[i - 3] && ES[i] < ES[i - 3]) k = -1;
+          if (!k) return null;
+          let touched = false, held = true;
+          for (let j = i - 4; j <= i; j++) {
+            if (k === 1 ? m15[j].low <= EF[j] : m15[j].high >= EF[j]) touched = true;
+            if (!(k === 1 ? m15[j].close > ES[j] - A[j] : m15[j].close < ES[j] + A[j])) held = false;
+          }
+          const b = m15[i];
+          const trig = k === 1 ? b.close > b.open && b.close > EF[i] : b.close < b.open && b.close < EF[i];
+          const cross = k === 1 ? M[i] > S[i] && M[i - 1] <= S[i - 1] : M[i] < S[i] && M[i - 1] >= S[i - 1];
+          if (!(touched && held && trig && cross)) return null;
+          return { dir: k === 1 ? 'BUY' : 'SELL', entry: b.close, sl: ES[i] - k * 1.5 * A[i], tp: null, why: `M15 EMA9/21 ${k === 1 ? 'up' : 'down'}trend pullback + MACD cross, stop EMA21 ${k === 1 ? '-' : '+'} 1.5 ATR` };
+        }
+        const gemacdExit = (m15, I, q, k) => (k === 1 ? m15[q].close < I.ef[q] - I.atr[q] : m15[q].close > I.ef[q] + I.atr[q]);
+
+        // ---- strategy 3: gold H4 EMA-RSI "V2" (XAUUSD broker H4) ----
+        function h4Ind(h4) {
+          const c = closes(h4), tr = trueRange(h4), atr = ewmA(tr, 1 / 14);
+          return { e20: ema(c, 20), e50: ema(c, 50), e200: ema(c, 200), rsi: rsiArr(c, 14), atr, adx: adxArr(h4, atr) };
+        }
+        function ge4hSignal(h4, I, i) {
+          if (i < 299) return null;
+          const { e20, e50, e200, rsi: R, atr: A, adx: X } = I, b = h4[i];
+          let k = 0;
+          if (b.close > e200[i] && e20[i] > e50[i] && X[i] > 20 && b.low <= e20[i] && b.close > e50[i] && Math.min(R[i - 2], R[i - 1], R[i]) <= 50 && R[i] > R[i - 1]) k = 1;
+          else if (b.close < e200[i] && e20[i] < e50[i] && X[i] > 20 && b.high >= e20[i] && b.close < e50[i] && Math.max(R[i - 2], R[i - 1], R[i]) >= 50 && R[i] < R[i - 1]) k = -1;
+          if (!k) return null;
+          const lo3 = Math.min(h4[i - 2].low, h4[i - 1].low, b.low), hi3 = Math.max(h4[i - 2].high, h4[i - 1].high, b.high);
+          return { dir: k === 1 ? 'BUY' : 'SELL', trigger: k === 1 ? b.high : b.low, swing: k === 1 ? lo3 - 0.25 * A[i] : hi3 + 0.25 * A[i], atr: A[i],
+            why: `H4 EMA20/50/200 ${k === 1 ? 'up' : 'down'}trend pullback, RSI ${R[i].toFixed(0)} turning, ADX ${X[i].toFixed(0)}` };
+        }
+        const ge4hStop = (s, entry) => Math.max(s.dir === 'BUY' ? entry - s.swing : s.swing - entry, s.atr);
+
+        // ---- strategy 4: EUR/USD H4 mean reversion (broker H4) ----
+        function mrInd(h4) {
+          const c = closes(h4), n = c.length, sma = new Array(n).fill(null), up = new Array(n).fill(null), lo = new Array(n).fill(null);
+          for (let i = 19; i < n; i++) {
+            let s = 0; for (let j = i - 19; j <= i; j++) s += c[j];
+            const m = s / 20; let v = 0; for (let j = i - 19; j <= i; j++) v += (c[j] - m) ** 2;
+            const sd = Math.sqrt(v / 20); sma[i] = m; up[i] = m + 2 * sd; lo[i] = m - 2 * sd;
+          }
+          const tr = trueRange(h4), atr = ewmA(tr, 1 / 14);
+          return { sma, up, lo, rsi2: rsiArr(c, 2), atr, adx: adxArr(h4, atr) };
+        }
+        function mrSignal(h4, I, i) {
+          if (i < 99 || !(I.adx[i] < 25)) return null;
+          const c = h4[i].close;
+          let k = 0;
+          if (c < I.lo[i] && I.rsi2[i] < 10) k = 1; else if (c > I.up[i] && I.rsi2[i] > 90) k = -1;
+          if (!k) return null;
+          return { dir: k === 1 ? 'BUY' : 'SELL', atr: I.atr[i], why: `H4 close ${k === 1 ? 'below lower' : 'above upper'} Bollinger band, RSI(2) ${I.rsi2[i].toFixed(0)}, ADX ${I.adx[i].toFixed(0)}` };
+        }
+        const mrExit = (h4, I, q, k) => (k === 1 ? h4[q].close >= I.sma[q] : h4[q].close <= I.sma[q]);
+
+        // ---- strategy 5: trend (EURUSD: M15 engulfing direction + M5 engulfing entry, fixed 40/40 pips) ----
+        const engulf = (a, b) =>
+          a.close < a.open && b.close > b.open && b.close > a.open && b.open < a.close ? 1 : a.close > a.open && b.close < b.open && b.close < a.open && b.open > a.close ? -1 : 0;
+        function trendCtx(m15, h1, h4) {
+          const e1 = ema(closes(h1), 200), e4 = ema(closes(h4), 200), d1 = [];
+          return { m15, h1, h4, e1, e4 };
+        }
+        // index of the last bar in `bars` that has CLOSED by time t (bar open + tfMs <= t), or -1
+        function lastClosed(bars, t, tfMs, from) {
+          let j = from ?? bars.length - 1;
+          while (j >= 0 && bars[j].t + tfMs > t) j--;
+          return j;
+        }
+        function trendSignal(m5, i, X, d1, cache) {
+          if (i < 1) return null;
+          const t = m5[i].t + 5 * 60000, pip = PIP.EURUSD;      // decision time = M5 close
+          const k = engulf(m5[i - 1], m5[i]);
+          if (!k) return null;
+          cache.j15 = lastClosed(X.m15, t, 15 * 60000, cache.j15 != null && cache.j15 < X.m15.length ? Math.min(X.m15.length - 1, cache.j15 + 3) : undefined);
+          const j = cache.j15;
+          if (j < 1) return null;
+          let dir = 0, et = null;
+          for (let q = j; q >= 1 && q > j - 400; q--) { const e = engulf(X.m15[q - 1], X.m15[q]); if (e) { dir = e; et = X.m15[q].t; break; } }
+          if (!dir || dir !== k) return null;
+          if ((X.m15[j].t - et) / H >= 24) return null;                                   // direction expired
+          cache.j1 = lastClosed(X.h1, t, H, cache.j1 != null ? Math.min(X.h1.length - 1, cache.j1 + 2) : undefined);
+          cache.j4 = lastClosed(X.h4, t, 4 * H, cache.j4 != null ? Math.min(X.h4.length - 1, cache.j4 + 2) : undefined);
+          const ok1 = cache.j1 >= 210 && k * (X.h1[cache.j1].close - X.e1[cache.j1]) > 0;
+          const ok4 = cache.j4 >= 210 && k * (X.h4[cache.j4].close - X.e4[cache.j4]) > 0;
+          const enough = cache.j1 >= 210 || cache.j4 >= 210;
+          if (enough && !(ok1 || ok4)) return null;                                       // H4 OR H1 200 EMA side
+          cache.jd = lastClosed(d1, t, 24 * H, cache.jd != null ? Math.min(d1.length - 1, cache.jd + 1) : undefined);
+          if (cache.jd >= 13) {
+            let s = 0; for (let q = cache.jd - 13; q <= cache.jd; q++) s += d1[q].high - d1[q].low;
+            if (s / 14 / pip > 80) return null;                                           // ADR(14) > 80 pips
+          }
+          const entry = m5[i].close;
+          return { dir: k === 1 ? 'BUY' : 'SELL', entry, sl: entry - k * 40 * pip, tp: entry + k * 40 * pip,
+            why: `M15 ${k === 1 ? 'bullish' : 'bearish'} engulfing direction + M5 engulfing, ${ok4 ? 'H4' : 'H1'} 200 EMA side OK` };
+        }
+
+        // ---- strategy 6: FVG 4H -> M15 (gold: fixed 100-pip stop and target) ----
+        const FVG = { h4Min: 30, m15Min: 5, maxAge: 30, react: 32, strong: 0.7, entryMax: 16, sl: 100, tp: 100 };
+        function fvgSetup(h4, m15, rngAvg, pip) {           // h4/m15: closed bars, newest last; returns the current setup or null
+          const H4 = 4 * H;
+          const mir = b => ({ t: b.t, open: -b.open, close: -b.close, high: -b.low, low: -b.high });
+          const newest = hb => { for (let k = hb.length - 2; k >= 1; k--) if (hb[k + 1].low - hb[k - 1].high >= FVG.h4Min * pip) return hb[k + 1].t + H4; return null; };
+          const sides = [[1, h4, m15], [-1, h4.map(mir), m15.map(mir)]];
+          const nb = [newest(sides[0][1]), newest(sides[1][1])];
+          for (let s = 0; s < 2; s++) {
+            const [sign, hb, mb] = sides[s], other = nb[1 - s], n = hb.length;
+            for (let k = n - 2; k >= 1; k--) {
+              if (n - 1 - (k + 1) > FVG.maxAge) break;
+              if (hb[k + 1].low - hb[k - 1].high < FVG.h4Min * pip) continue;
+              const zone = { bot: hb[k - 1].high, top: hb[k + 1].low, formed: hb[k + 1].t + H4, k: k + 1 };
+              if (other != null && other > zone.formed) break;                          // a newer opposite 4H FVG wins
+              let broke = false; for (let q = zone.k + 1; q < n; q++) if (hb[q].close < zone.bot) broke = true;
+              if (broke) break;
+              let base = mb.findIndex(b => b.t >= zone.formed);
+              if (base < 0 || mb.length - base < 4) break;
+              const m = mb.slice(base);
+              const touch = m.findIndex(b => b.low <= zone.top);
+              if (touch < 0) break;
+              if (m.slice(touch).some(b => b.close < zone.bot)) break;
+              for (let j = Math.max(touch + 1, 1); j < Math.min(m.length - 1, touch + FVG.react + 1); j++) {
+                const gb = m[j - 1].high, gt = m[j + 1].low;
+                if (gt - gb < FVG.m15Min * pip) continue;
+                const avg = rngAvg[base + j - 1];
+                if (!(m[j].close > m[j].open && avg && m[j].close - m[j].open >= FVG.strong * avg)) continue;
+                const formedI = j + 1, entry = gt;
+                const filledAt = m.findIndex((b, q) => q > formedI && b.low <= entry);
+                return { dir: sign === 1 ? 'BUY' : 'SELL', entry: sign * entry, id: `${sign}|${m[j].t}`, formedT: m[formedI].t + 15 * 60000,
+                  barsSince: m.length - 1 - formedI, expired: m.length - 1 - formedI >= FVG.entryMax, filled: filledAt >= 0,
+                  zone: [sign * zone.bot, sign * zone.top].sort((a, b) => a - b), why: '4H FVG tapped, strong M15 reaction left a new M15 FVG' };
+              }
+              break;                                                                    // FVG_ZONES = 1: only the newest zone
+            }
+          }
+          return null;
+        }
+        function rangeAvg(m15) {
+          const o = new Array(m15.length).fill(null); let s = 0;
+          for (let i = 0; i < m15.length; i++) { s += m15[i].high - m15[i].low; if (i >= 20) s -= m15[i - 20].high - m15[i - 20].low; if (i >= 19) o[i] = s / 20; }
+          return o;
+        }
+
+
+        // ---- backtest: replays every strategy on closed candles, one open trade per strategy, costs = spread ----
+        // data: {m5, m15, h1, h4, d1} (any may be missing), filters: apply the bot's hour/day rules
+        function backtest(symbol, data, spread, filters = true) {
+          const out = [], pip = PIP[symbol], gold = symbol === 'XAUUSD';
+          const ok = (t, kind) => {
+            if (!filters) return true;
+            if (preClose(t)) return false;
+            if (kind === 'fvg') { if (!fvgHours(t) || myt(t).wd === 4) return false; }
+            else if (!inSession(t)) return false;
+            if (gold && goldBlocked(t)) return false;
+            if (kind === 'trend' && trendSkipHour(t)) return false;
+            return true;
+          };
+          const push = (strat, t, dir, r, exit, risk) => out.push({ strat, t, signal: dir, r, exit, risk });
+          const { m5, m15, h4, d1 } = data;
+          if (!gold && m15 && m15.length > 100) {                         // London trap
+            let lastDay = null;
+            for (let i = 0; i < m15.length - 1; i++) {
+              const s = trapSignal(m15, i);
+              if (!s || s.day === lastDay || !ok(m15[i].t + 15 * 60000, 'trap')) continue;
+              const k = s.dir === 'BUY' ? 1 : -1;
+              let f = -1;
+              for (let j = i + 1; j <= Math.min(m15.length - 1, i + 3); j++) if (k === 1 ? m15[j].high >= s.entry : m15[j].low <= s.entry) { f = j; break; }
+              if (f < 0) continue;
+              lastDay = s.day;
+              const risk = Math.abs(s.entry - s.sl);
+              let res = null, q = f;
+              for (; q < m15.length; q++) {
+                const b = m15[q];
+                if (k === 1 ? b.low <= s.sl : b.high >= s.sl) { res = -1; break; }
+                if (k === 1 ? b.high >= s.tp : b.low <= s.tp) { res = 2; break; }
+              }
+              if (res == null) break;
+              push('trap', m15[i].t, s.dir, res - spread / risk, res > 0 ? 'target' : 'stop', risk);
+              i = Math.max(i, q);
+            }
+          }
+          if (gold && m15 && m15.length > 100) {                          // gold EMA-MACD
+            const I = gemacdInd(m15);
+            for (let i = 60; i < m15.length - 1; i++) {
+              const s = gemacdSignal(m15, I, i);
+              if (!s || !ok(m15[i].t + 15 * 60000, 'gemacd')) continue;
+              const k = s.dir === 'BUY' ? 1 : -1, ent = s.entry + (k === 1 ? spread : 0), stop = s.sl + (k === -1 ? spread : 0), risk = (ent - stop) * k;
+              if (risk <= 0) continue;
+              let res = null, q = i + 1;
+              for (; q < Math.min(m15.length, i + 192); q++) {
+                if (k === 1 ? m15[q].low <= stop : m15[q].high + spread >= stop) { res = -1; break; }
+                if (gemacdExit(m15, I, q, k)) { res = ((m15[q].close - ent) * k - (k === -1 ? spread : 0)) / risk; break; }
+              }
+              if (res == null) { if (q >= m15.length) break; q = Math.min(m15.length - 1, i + 192); res = ((m15[q].close - ent) * k) / risk; }
+              push('gemacd', m15[i].t, s.dir, res, res <= -0.999 ? 'stop' : 'trail', risk);
+              i = q;
+            }
+          }
+          if (h4 && h4.length > 320) {
+            if (gold) {                                                   // gold H4 EMA-RSI
+              const I = h4Ind(h4);
+              for (let i = 299; i < h4.length - 1; i++) {
+                const s = ge4hSignal(h4, I, i);
+                if (!s || !ok(h4[i].t + 4 * H, 'ge4h')) continue;
+                const j = i + 1, k = s.dir === 'BUY' ? 1 : -1, b = h4[j];
+                if (!(k === 1 ? b.high >= s.trigger : b.low <= s.trigger)) continue;
+                const ent = k === 1 ? Math.max(s.trigger, b.open) + spread : Math.min(s.trigger, b.open), dist = ge4hStop(s, ent), sl = ent - k * dist, tp = ent + k * 2 * dist;
+                let res = null, q = j;
+                for (; q < h4.length; q++) {
+                  const hb = k === 1 ? h4[q].high : h4[q].high + spread, lb = k === 1 ? h4[q].low : h4[q].low + spread;
+                  if (k === 1 ? lb <= sl : hb >= sl) { res = -1; break; }
+                  if (k === 1 ? hb >= tp : lb <= tp) { res = 2; break; }
+                }
+                if (res == null) break;
+                push('ge4h', h4[i].t, s.dir, res, res > 0 ? 'target' : 'stop', dist);
+                i = q;
+              }
+            } else {                                                      // EUR/USD H4 mean reversion
+              const I = mrInd(h4);
+              for (let i = 99; i < h4.length - 1; i++) {
+                const s = mrSignal(h4, I, i);
+                if (!s || !ok(h4[i].t + 4 * H, 'mr')) continue;
+                const k = s.dir === 'BUY' ? 1 : -1, ent = h4[i + 1].open + (k === 1 ? spread : 0), risk = 2 * s.atr, sl = ent - k * risk;
+                let res = null, q = i + 1;
+                for (; q < h4.length; q++) {
+                  const hb = k === 1 ? h4[q].high : h4[q].high + spread, lb = k === 1 ? h4[q].low : h4[q].low + spread;
+                  if (k === 1 ? lb <= sl : hb >= sl) { res = -1; break; }
+                  if (mrExit(h4, I, q, k) || q - (i + 1) >= 11) { res = (k === 1 ? h4[q].close - ent : ent - h4[q].close - spread) / risk; break; }
+                }
+                if (res == null) break;
+                push('mr', h4[i].t, s.dir, res, res <= -0.999 ? 'stop' : 'exit', risk);
+                i = q;
+              }
+            }
+          }
+          if (!gold && m5 && m15 && data.h1 && h4 && d1 && m5.length > 100) {   // trend (up to 4 open at once, like the bot)
+            const X = trendCtx(m15, data.h1, h4), cache = {}, openEnds = [];
+            for (let i = 1; i < m5.length - 1; i++) {
+              const tt = m5[i].t + 5 * 60000;
+              if (tt < m15[0].t + 30 * H) continue;
+              if (filters && !ok(tt, 'trend')) continue;
+              const s = trendSignal(m5, i, X, d1, cache);
+              if (!s) continue;
+              while (openEnds.length && openEnds[0] <= i) openEnds.shift();
+              if (openEnds.length >= 4) continue;
+              const k = s.dir === 'BUY' ? 1 : -1, ent = s.entry + (k === 1 ? spread : 0), sl = ent - k * 40 * pip, tp = ent + k * 40 * pip;
+              let res = null, q = i + 1;
+              for (; q < m5.length; q++) {
+                const hb = k === 1 ? m5[q].high : m5[q].high + spread, lb = k === 1 ? m5[q].low : m5[q].low + spread;
+                if (k === 1 ? lb <= sl : hb >= sl) { res = -1; break; }
+                if (k === 1 ? hb >= tp : lb <= tp) { res = 1; break; }
+              }
+              if (res == null) break;
+              push('trend', m5[i].t, s.dir, res, res > 0 ? 'target' : 'stop', 40 * pip);
+              openEnds.push(q); openEnds.sort((a, b) => a - b);
+            }
+          }
+          if (gold && m15 && h4 && m15.length > 200) {                     // FVG 4H -> M15 (gold), up to 5 open like the bot
+            const ra = rangeAvg(m15), used = new Set(), openEnds = [];
+            let j4 = 0;
+            for (let i = 100; i < m15.length; i++) {
+              const t = m15[i].t + 15 * 60000;
+              while (j4 + 1 < h4.length && h4[j4 + 1].t + 4 * H <= t) j4++;
+              if (j4 < 5) continue;
+              const s = fvgSetup(h4.slice(Math.max(0, j4 - 40), j4 + 1), m15.slice(Math.max(0, i - 400), i + 1), ra.slice(Math.max(0, i - 400), i + 1), pip);
+              if (!s || s.expired || s.filled || used.has(s.id) || !ok(t, 'fvg')) continue;
+              used.add(s.id);
+              while (openEnds.length && openEnds[0] <= i) openEnds.shift();
+              if (openEnds.length >= 5) continue;
+              const k = s.dir === 'BUY' ? 1 : -1;
+              let f = -1;                                                   // the limit order rests until filled or expired
+              for (let q = i + 1; q < Math.min(m15.length, i + 1 + (FVG.entryMax - s.barsSince)); q++) if (k === 1 ? m15[q].low <= s.entry : m15[q].high >= s.entry) { f = q; break; }
+              if (f < 0) continue;
+              const ent = s.entry + (k === 1 ? spread : 0), sl = ent - k * FVG.sl * pip, tp = ent + k * FVG.tp * pip;
+              let res = null, q = f + 1;
+              for (; q < m15.length; q++) {
+                const b = m15[q], hb = k === 1 ? b.high : b.high + spread, lb = k === 1 ? b.low : b.low + spread;
+                if (k === 1 ? lb <= sl : hb >= sl) { res = -1; break; }
+                if (k === 1 ? hb >= tp : lb <= tp) { res = FVG.tp / FVG.sl; break; }
+              }
+              if (res == null) break;
+              push('fvg', m15[i].t, s.dir, res - (k === 1 ? 0 : spread / (FVG.sl * pip)), res > 0 ? 'target' : 'stop', FVG.sl * pip);
+              openEnds.push(q); openEnds.sort((x, y) => x - y);
+            }
+          }
+          return out.sort((a, b) => a.t - b.t);
+        }
+
+        return { backtest, PIP, H, parts, eetOff, myt, server, aggregate, brokerH4, brokerD1, inSession, fvgHours, preClose, goldBlocked, trendSkipHour,
+          trapSignal, gemacdInd, gemacdSignal, gemacdExit, h4Ind, ge4hSignal, ge4hStop, mrInd, mrSignal, mrExit,
+          engulf, trendCtx, lastClosed, trendSignal, FVG, fvgSetup, rangeAvg, ema };
+      })();
+
+      // -----------------------------------------------------------------------
+      // 18 Dec: BOT STRATEGIES (replace the SMC engine). Same rules as the demo bot.
+      // -----------------------------------------------------------------------
+      const STRAT_NAMES = { trap: 'London trap', trend: 'Trend M15→M5', mr: 'H4 mean reversion', gemacd: 'Gold EMA-MACD', ge4h: 'Gold H4 EMA-RSI', fvg: 'FVG 4H→M15' };
+      const STRAT_TF = { trap: 'M15', trend: 'M5', mr: 'H4', gemacd: 'M15', ge4h: 'H4', fvg: 'M15' };
+      const SD_BARS = { M5: 600, M15: 1500, H1: 2600 };
+      const SD_MS = { M5: 300000, M15: 900000, H1: 3600000 };
+      const SD_KEY = { M5: 'm5', M15: 'm15', H1: 'h1' };
+      state.sd = {};
+
+      async function sdLoad(symbol) {
+        const old = state.sd[symbol];
+        if (old && old.loading) return;
+        if (old && old.loadedAt && Date.now() - old.loadedAt < 10 * 60000 && !old.error) return;
+        const rec = old || {};
+        rec.loading = true;
+        state.sd[symbol] = rec;
+        try {
+          const asset = MARKET_DATA[symbol];
+          const [m5, m15, h1] = await Promise.all(['M5', 'M15', 'H1'].map(tf => fetchHistory(asset, tf, SD_BARS[tf])));
+          Object.assign(rec, { m5, m15, h1, error: null, loadedAt: Date.now() });
+        } catch (e) {
+          rec.error = e.message;
+        }
+        rec.loading = false;
+        if (symbol === state.symbol && state.scanDone) {
+          state.reportStale = true;
+          updateAnalyzeButton();
+        }
+      }
+
+      // keep the long history current with the live candles the app already streams
+      function sdMerge(symbol) {
+        const rec = state.sd[symbol];
+        if (!rec || !rec.h1) return;
+        ['M5', 'M15', 'H1'].forEach(tf => {
+          const live = state.store[symbol]?.[tf];
+          if (!live || !live.live || !live.candles.length) return;
+          const arr = rec[SD_KEY[tf]];
+          const c = live.candles;
+          if (arr.length && c[0].t > arr[arr.length - 1].t + SD_MS[tf]) {
+            sdLoad(symbol); // a gap (phone slept): reload the history
+            return;
+          }
+          c.forEach(b => {
+            const bar = { t: b.t, open: b.open, high: b.high, low: b.low, close: b.close };
+            const last = arr[arr.length - 1];
+            if (!last || bar.t > last.t) arr.push(bar);
+            else {
+              for (let k = arr.length - 1; k >= 0 && arr[k].t >= bar.t; k--) if (arr[k].t === bar.t) { arr[k] = bar; break; }
+            }
+          });
+          if (arr.length > SD_BARS[tf] * 1.3) arr.splice(0, arr.length - SD_BARS[tf]);
+        });
+      }
+
+      const closedOnly = (arr, ms, now) => {
+        let n = arr.length;
+        while (n > 0 && arr[n - 1].t + ms > now) n--;
+        return n === arr.length ? arr : arr.slice(0, n);
+      };
+
+      // why the bot would not open a NEW trade right now ('' = allowed)
+      function stratBlock(symbol, kind, t) {
+        if (!marketStatus(symbol, new Date(t)).open) return 'market closed';
+        if (BOT.preClose(t)) return 'no new trades from 14:00 New York before the weekend';
+        if (kind === 'fvg') {
+          if (!BOT.fvgHours(t)) return "outside FVG's hours";
+          if (BOT.myt(t).wd === 4) return 'no FVG trades on Friday (Malaysia time)';
+        } else if (!BOT.inSession(t)) return 'outside London / New York hours';
+        if (symbol === 'XAUUSD' && BOT.goldBlocked(t)) return 'gold is skipped at 20:00 MYT and on Fridays';
+        if (kind === 'trend' && BOT.trendSkipHour(t)) return 'trend skips 10:00–11:59 and 20:00–20:59 MYT';
+        return '';
+      }
+
+      function botStatus(symbol, now = Date.now()) {
+        const rec = state.sd[symbol];
+        if (!rec || !rec.h1 || !rec.m15 || !rec.m5) {
+          if (!rec || (!rec.loading && !rec.h1)) sdLoad(symbol);
+          return { rows: [{ id: 'load', name: 'Strategies', tf: '', state: 'nodata', text: rec?.error ? `history unavailable (${rec.error})` : 'loading candle history…' }], lead: null, bias: 'flat' };
+        }
+        sdMerge(symbol);
+        const H = BOT.H, M = 60000, pip = BOT.PIP[symbol], fp = v => fmtS(symbol, v);
+        const m5 = closedOnly(rec.m5, 5 * M, now), m15 = closedOnly(rec.m15, 15 * M, now), h1 = closedOnly(rec.h1, H, now);
+        const h4 = BOT.brokerH4(h1).filter(b => b.t + 4 * H <= now), d1 = BOT.brokerD1(h1).filter(b => b.t + 24 * H <= now);
+        const price = state.livePrice || m5[m5.length - 1]?.close;
+        const rows = [];
+        const mk = (id, o) => {
+          const r = { id, name: STRAT_NAMES[id], tf: STRAT_TF[id], ...o };
+          if (r.state === 'signal') {
+            const b = stratBlock(symbol, id, now);
+            if (b) { r.state = 'blocked'; r.text = `${r.dir} setup, but ${b}`; }
+          }
+          rows.push(r);
+        };
+        const e200 = arr => (arr.length >= 210 ? BOT.ema(arr.map(b => b.close), 200) : null);
+
+        if (symbol === 'EURUSD') {
+          // London trap: signal on one of the last closed M15 candles, stop entry valid for 3 candles
+          let done = false;
+          for (let i = m15.length - 1; i >= Math.max(0, m15.length - 4) && !done; i--) {
+            const s = BOT.trapSignal(m15, i);
+            if (!s) continue;
+            done = true;
+            const k = s.dir === 'BUY' ? 1 : -1;
+            const hit = m15.slice(i + 1).some(b => (k === 1 ? b.high >= s.entry : b.low <= s.entry));
+            const since = m15.length - 1 - i;
+            if (hit) mk('trap', { state: 'watch', text: `${s.dir} trap triggered at ${fp(s.entry)} (1 trade a day) — stop ${fp(s.sl)}, target ${fp(s.tp)}` });
+            else if (since < 3) mk('trap', { state: 'signal', dir: s.dir, orderType: 'STOP', entry: s.entry, sl: s.sl, tp: s.tp, key: m15[i].t, text: `${s.why}. Stop entry valid ${3 - since} more M15 candle(s)` });
+            else mk('trap', { state: 'watch', text: `${s.dir} trap at ${fp(s.entry)} expired (not triggered within 3 candles)` });
+          }
+          if (!done) {
+            const sv = BOT.server(now);
+            let ah = -Infinity, al = Infinity, n = 0;
+            m15.slice(-60).forEach(b => { const p = BOT.server(b.t); if (p.date === sv.date && p.h >= 2 && p.h < 9) { ah = Math.max(ah, b.high); al = Math.min(al, b.low); n++; } });
+            const rng = n ? (ah - al) / pip : 0;
+            const okBox = rng >= 12 && rng <= 50;
+            let t;
+            if (sv.h < 2) t = 'Asian box starts at 02:00 broker time';
+            else if (sv.h < 9) t = `Asian box building: ${fp(al)}–${fp(ah)} (${rng.toFixed(0)} pips so far)`;
+            else if (sv.h < 13) t = okBox ? `Watching for a sweep of ${fp(ah)} (sell) or ${fp(al)} (buy) + M15 pin · box ${rng.toFixed(0)} pips` : `No trap today: box ${rng.toFixed(0)} pips (needs 12–50)`;
+            else t = 'London window over for today (09:00–13:00 broker time)';
+            mk('trap', { state: 'watch', text: t, box: n >= 8 ? { hi: ah, lo: al, from: now - (sv.mins - 120) * M } : null });
+          }
+          // trend: M15 engulfing direction + M5 engulfing entry
+          const X = BOT.trendCtx(m15, h1, h4);
+          const i5 = m5.length - 1;
+          const ts = i5 > 1 ? BOT.trendSignal(m5, i5, X, d1, {}) : null;
+          if (ts && now < m5[i5].t + 10 * M) {
+            mk('trend', { state: 'signal', dir: ts.dir, orderType: 'MARKET', entry: price, sl: price - (ts.dir === 'BUY' ? 1 : -1) * 40 * pip, tp: price + (ts.dir === 'BUY' ? 1 : -1) * 40 * pip, key: m5[i5].t, text: `${ts.why}. Stop and target 40 pips` });
+          } else {
+            let dir = 0, et = null;
+            for (let q = m15.length - 1; q >= 1 && q > m15.length - 200; q--) { const e = BOT.engulf(m15[q - 1], m15[q]); if (e) { dir = e; et = m15[q].t; break; } }
+            const age = et ? (m15[m15.length - 1].t - et) / H : 99;
+            const E1 = e200(h1), E4 = e200(h4);
+            const side = (arr, E) => (E ? (arr[arr.length - 1].close > E[E.length - 1] ? 'above' : 'below') : '?');
+            let adr = null;
+            if (d1.length >= 14) adr = d1.slice(-14).reduce((s, b) => s + b.high - b.low, 0) / 14 / pip;
+            const dTxt = dir && age < 24 ? `M15 direction ${dir === 1 ? 'BUY' : 'SELL'} (${age.toFixed(0)} h old)` : 'no M15 direction (none in the last 24 h)';
+            mk('trend', { state: 'watch', text: `${dTxt} · price ${side(h4, E4)} H4 / ${side(h1, E1)} H1 200 EMA · ADR ${adr ? adr.toFixed(0) : '?'} pips${adr > 80 ? ' (over 80: paused)' : ''} · waiting for an M5 engulfing` });
+          }
+          // H4 mean reversion
+          const IM = BOT.mrInd(h4), j = h4.length - 1, ms = j > 99 ? BOT.mrSignal(h4, IM, j) : null;
+          if (ms && now < h4[j].t + 8 * H) {
+            const k = ms.dir === 'BUY' ? 1 : -1;
+            mk('mr', { state: 'signal', dir: ms.dir, orderType: 'MARKET', entry: price, sl: price - k * 2 * ms.atr, tp: null, key: h4[j].t, text: `${ms.why}. No target: exit when an H4 candle closes back across the 20 SMA (${fp(IM.sma[j])}) or after 12 candles` });
+          } else if (j > 99) {
+            mk('mr', { state: 'watch', text: `ADX ${IM.adx[j].toFixed(0)} (needs < 25) · bands ${fp(IM.lo[j])}–${fp(IM.up[j])} · RSI(2) ${IM.rsi2[j].toFixed(0)}` });
+          }
+        } else {
+          // gold EMA-MACD
+          const I = BOT.gemacdInd(m15), i = m15.length - 1, gs = i > 60 ? BOT.gemacdSignal(m15, I, i) : null;
+          if (gs && now < m15[i].t + 30 * M) {
+            mk('gemacd', { state: 'signal', dir: gs.dir, orderType: 'MARKET', entry: price, sl: gs.sl, tp: null, key: m15[i].t, text: `${gs.why}. No target: exit on an M15 close ${gs.dir === 'BUY' ? 'below EMA9 − 1 ATR' : 'above EMA9 + 1 ATR'} (now ${fp(I.ef[i] - (gs.dir === 'BUY' ? 1 : -1) * I.atr[i])}) or after 48 h` });
+          } else if (i > 60) {
+            const up = I.ef[i] > I.es[i];
+            mk('gemacd', { state: 'watch', text: `M15 EMA9 ${up ? 'above' : 'below'} EMA21 (${up ? 'up' : 'down'}trend) · waiting for a pullback to EMA9 + MACD cross` });
+          }
+          // gold H4 EMA-RSI
+          const I4 = BOT.h4Ind(h4), j = h4.length - 1, g4 = j >= 299 ? BOT.ge4hSignal(h4, I4, j) : null;
+          if (g4 && now < h4[j].t + 8 * H) {
+            const k = g4.dir === 'BUY' ? 1 : -1, crossed = k === 1 ? price >= g4.trigger : price <= g4.trigger;
+            const entry = crossed ? price : g4.trigger, dist = BOT.ge4hStop(g4, entry);
+            mk('ge4h', { state: 'signal', dir: g4.dir, orderType: crossed ? 'MARKET' : 'STOP', entry, sl: entry - k * dist, tp: entry + k * 2 * dist, key: h4[j].t, text: `${g4.why}. Enter on a break of ${fp(g4.trigger)} during this H4 candle only` });
+          } else if (j >= 299) {
+            const c = h4[j].close;
+            mk('ge4h', { state: 'watch', text: `H4 price ${c > I4.e200[j] ? 'above' : 'below'} EMA200 · EMA20 ${I4.e20[j] > I4.e50[j] ? '>' : '<'} EMA50 · ADX ${I4.adx[j].toFixed(0)} (needs > 20) · RSI ${I4.rsi[j].toFixed(0)}` });
+          } else mk('ge4h', { state: 'nodata', text: 'needs 300 H4 candles of history' });
+          // FVG 4H -> M15
+          const ra = BOT.rangeAvg(m15), f = BOT.fvgSetup(h4.slice(-41), m15.slice(-401), ra.slice(-401), pip);
+          if (f && !f.expired && !f.filled) {
+            const k = f.dir === 'BUY' ? 1 : -1;
+            mk('fvg', { state: 'signal', dir: f.dir, orderType: 'LIMIT', entry: f.entry, sl: f.entry - k * BOT.FVG.sl * pip, tp: f.entry + k * BOT.FVG.tp * pip, key: f.id, zone: f.zone, text: `${f.why}. Limit at ${fp(f.entry)} for ${BOT.FVG.entryMax - f.barsSince} more M15 candle(s); stop and target $10` });
+          } else {
+            mk('fvg', { state: 'watch', text: f ? `Last setup ${f.filled ? 'filled' : 'expired'} (${f.dir} at ${fp(f.entry)})` : 'No live 4H FVG setup (needs a $3+ 4H gap, a tap and a strong M15 reaction)', zone: f ? f.zone : null });
+          }
+        }
+        const lead = rows.find(r => r.state === 'signal') || null;
+        const E = e200(h4);
+        const bias = E ? (h4[h4.length - 1].close > E[E.length - 1] ? 'bull' : 'bear') : 'flat';
+        return { rows, lead, bias };
+      }
+
+      // MTF strip: price above / below the 200 EMA on each timeframe (the bot's trend filter)
+      function quickBias(symbol, tf) {
+        const rec = state.sd[symbol];
+        if (!rec || !rec.h1) return 'flat';
+        const now = Date.now();
+        const arr = tf === 'H4' ? BOT.brokerH4(closedOnly(rec.h1, BOT.H, now)) : closedOnly(rec[SD_KEY[tf]], SD_MS[tf], now);
+        if (!arr || arr.length < 210) return 'flat';
+        const E = BOT.ema(arr.map(b => b.close), 200);
+        return arr[arr.length - 1].close > E[E.length - 1] ? 'bull' : 'bear';
+      }
+
+      function analyze(symbol, tf) {
+        const entry = state.store[symbol]?.[tf];
         if (!entry || entry.candles.length < 40) return null;
         const all = entry.candles;
-        const closed = all.slice(0, -1); // evaluate strictly on closed candles
-        const n = closed.length;
+        const closed = all.slice(0, -1);
         const price = all[all.length - 1].close;
         const atr = computeAtr(closed) || price * MARKET_DATA[symbol].volFrac[tf];
-        const piv = findPivots(closed, state.pivotLen);
-        const st = scanStructure(closed, piv, state.pivotLen);
-        const sweeps = findSweeps(closed, piv, state.pivotLen);
         const rsiRaw = computeRsi(all)[all.length - 1];
-        const rsi = rsiRaw == null ? null : Math.round(rsiRaw);
-        const lv = unsweptLevels(all, piv);
-        const htfTf = HIGHER_TF[tf];
-        const htfBias = ov ? ov.htfBias : htfTf ? quickBias(symbol, htfTf) : null;
-        const session = sessionInfo(ov?.date);
-
+        const st = botStatus(symbol);
+        const lead = st.lead;
+        const stateOf = { signal: 'ok', blocked: 'warn', watch: 'fail', nodata: 'na' };
+        const factors = st.rows.map(r => ({ state: stateOf[r.state] || 'na', text: `${r.name}${r.tf ? ` (${r.tf})` : ''}: ${r.text}` }));
         let rangeHigh = { price: -Infinity };
         let rangeLow = { price: Infinity };
         closed.forEach(c => {
           if (c.high > rangeHigh.price) rangeHigh = { price: c.high, t: c.t };
           if (c.low < rangeLow.price) rangeLow = { price: c.low, t: c.t };
         });
-
-        const ctx = { symbol, tf, closed, n, price, atr, rsi, breaks: st.breaks, sweeps, htfTf, htfBias, session };
-        const bull = scoreSide('bull', ctx);
-        const bear = scoreSide('bear', ctx);
-        const lead = bull.score >= bear.score ? bull : bear;
-
-        let signal = 'WAIT';
         let levels = null;
-        if (lead.score >= 35 && Math.abs(bull.score - bear.score) >= 10 && (lead.ob || lead.sweep)) {
-          levels = buildLevels(lead, ctx, lv);
-          if (levels) signal = lead.dir === 'bull' ? 'BUY' : 'SELL';
+        if (lead) {
+          const risk = Math.abs(lead.entry - lead.sl) || 1e-9;
+          const rr = lead.tp != null ? Math.round((Math.abs(lead.tp - lead.entry) / risk) * 10) / 10 : null;
+          levels = {
+            dir: lead.dir === 'BUY' ? 'bull' : 'bear',
+            entry: lead.entry,
+            sl: lead.sl,
+            tp1: lead.tp,
+            tp2: lead.tp,
+            orderType: lead.orderType,
+            zoneName: lead.name,
+            zTop: Math.max(lead.entry, lead.sl),
+            zBot: Math.min(lead.entry, lead.sl),
+            tp2Src: lead.tp != null ? 'strategy' : 'rule',
+            rr,
+            rrTp1: rr,
+            slPips: Math.round(risk * MARKET_DATA[symbol].pipFactor * 10) / 10,
+            tpPips: lead.tp != null ? Math.round(Math.abs(lead.tp - lead.entry) * MARKET_DATA[symbol].pipFactor * 10) / 10 : null
+          };
         }
-
-        const lastBreak = st.breaks[st.breaks.length - 1] || null;
+        const side = { dir: lead ? (lead.dir === 'BUY' ? 'bull' : 'bear') : st.bias, score: lead ? 100 : 0, factors, ob: null, sweep: null };
         return {
           symbol,
           tf,
-          n,
+          n: closed.length,
           live: entry.live,
           price,
           atr,
-          rsi,
-          bias: st.trend || 'flat',
-          lastBreak,
-          breaks: st.breaks,
-          sweeps,
-          liq: lv,
-          eqh: equalPool(lv.highs, atr, 'EQH'),
-          eql: equalPool(lv.lows, atr, 'EQL'),
-          lastSwingHigh: piv.highs[piv.highs.length - 1] || null,
-          lastSwingLow: piv.lows[piv.lows.length - 1] || null,
+          rsi: rsiRaw == null ? null : Math.round(rsiRaw),
+          bias: st.bias,
+          lastBreak: null,
+          breaks: [],
+          sweeps: [],
+          liq: { highs: [], lows: [] },
+          eqh: null,
+          eql: null,
+          lastSwingHigh: null,
+          lastSwingLow: null,
           rangeHigh,
           rangeLow,
-          htfTf,
-          htfBias,
-          session,
-          bull,
-          bear,
-          side: lead,
-          signal,
-          confidence: lead.score,
+          htfTf: null,
+          htfBias: null,
+          session: sessionInfo(),
+          bull: { score: 0, factors: [], ob: null, sweep: null },
+          bear: { score: 0, factors: [], ob: null, sweep: null },
+          side,
+          signal: lead ? lead.dir : 'WAIT',
+          confidence: lead ? 100 : 0,
           levels,
-          keyT: lead.ob?.t || lead.sweep?.t || lastBreak?.t || 0,
+          strategy: lead,
+          rows: st.rows,
+          keyT: lead ? lead.key : 0,
           at: Date.now()
         };
       }
 
+      const rrTxt = L => (L && L.rr != null ? `${L.rr}R` : 'rule exit');
+
       function evaluateGate(a) {
-        const gate = activeGate();
+        const gate = RISK_GATES[state.riskLevel];
         const hasDir = a.signal === 'BUY' || a.signal === 'SELL';
-        const rule = TESTED_RULES[a.symbol];
-        const passesConf = state.testedOnly ? Boolean(rule && a.tf === rule.tf && rule.check(a)) : a.confidence >= gate.minConf;
-        const passesRr = Boolean(a.levels && a.levels.rr >= MIN_RR);
         const marketOpen = marketStatus(a.symbol).open;
-        const ruleNote = !state.testedOnly
-          ? ''
-          : !rule || a.tf !== rule.tf
-          ? `Tested rules only trade ${a.symbol} on ${rule ? rule.tf : '—'}`
-          : `${rule.label} ${passesConf ? 'matched' : 'not matched'}`;
-        return { gate, gateMin: gate.minConf, rule, ruleNote, hasDir, passesConf, passesRr, marketOpen, isActionable: hasDir && passesConf && passesRr && marketOpen };
+        // 18 Dec: the bot's own rules decide - no AI confidence gate, no R:R gate
+        return { gate, gateMin: gate.minConf, rule: null, ruleNote: '', hasDir, passesConf: true, passesRr: true, marketOpen, isActionable: hasDir && marketOpen };
       }
 
       function buildNarrative(a) {
         const fp = v => fmtS(a.symbol, v);
-        const s = a.side;
-        const isBull = s.dir === 'bull';
-        const hl = d =>
-          d === 'bull'
-            ? '<strong class="text-[#34D399]">bullish</strong>'
-            : d === 'bear'
-            ? '<strong class="text-[#F43F5E]">bearish</strong>'
-            : '<strong class="text-[#F59E0B]">ranging</strong>';
         const parts = [];
-        parts.push(
-          `Scanned <strong class="text-white">${a.n} closed bars</strong> (${state.pivotLen}B fractal pivots) of ${a.symbol} ${a.tf}${a.live ? '' : ' <span class="text-[#F59E0B]">(simulated data)</span>'}.`
-        );
-        if (a.lastBreak) {
-          parts.push(`Structure is ${hl(a.bias)} — last <strong class="text-[#00E5FF]">${a.lastBreak.type}</strong> through ${fp(a.lastBreak.level)}, ${a.n - 1 - a.lastBreak.idx} bars ago.`);
-        } else {
-          parts.push(`No confirmed break of structure in this window — price is ${hl('flat')}.`);
-        }
-        if (s.sweep) {
-          parts.push(
-            `${isBull ? 'Sell' : 'Buy'}-side liquidity at ${fp(s.sweep.level)} was swept ${a.n - 1 - s.sweep.idx} bars ago (wick ${fp(s.sweep.wick)}) and closed back ${isBull ? 'above' : 'below'}.`
-          );
-        }
-        if (s.ob) {
-          parts.push(
-            `${isBull ? 'Bullish' : 'Bearish'} order block ${fp(s.ob.bottom)}–${fp(s.ob.top)} is ${s.ob.status === 'fresh' ? 'unmitigated' : 'tapped'}; price is ${
-              s.ob.inside ? 'trading inside it' : `${pipsTxt(a.symbol, s.ob.dist)} ${isBull ? 'above' : 'below'} it`
-            }.`
-          );
-        }
-        parts.push(`RSI(14) ${a.rsi ?? '—'} · ATR(14) ${pipsTxt(a.symbol, a.atr)}.`);
-        if (a.htfTf) {
-          const htfLive = Boolean(state.store[a.symbol]?.[a.htfTf]?.live);
-          parts.push(`${a.htfTf} structure: ${hl(a.htfBias)}${htfLive || !a.live ? '' : ' <span class="text-[#F59E0B]">(simulated — still loading)</span>'}.`);
-        }
-        if (a.levels) {
+        parts.push(`Checked ${a.symbol} with the <strong class="text-white">demo bot's own strategies</strong> (same rules, broker-time candles).`);
+        const s = a.strategy;
+        if (s) {
           const L = a.levels;
           parts.push(
-            `<br><br>Plan: <strong class="text-white">${L.orderType} ${a.signal}</strong> at ${fp(L.entry)}, invalidation ${fp(L.sl)} (-${L.slPips}p), targets ${fp(L.tp1)} (${L.rrTp1}R) then ${fp(L.tp2)} (${L.rr}R — ${
-              L.tp2Src === 'liquidity' ? `resting ${isBull ? 'buy' : 'sell'}-side liquidity` : 'R-multiple projection, no resting liquidity ≥2.5R'
-            }).`
+            `<br><br><strong class="text-white">${esc(s.name)}</strong>: ${esc(s.text)}.<br>Plan: <strong class="text-white">${L.orderType} ${a.signal}</strong> at ${fp(L.entry)}, stop ${fp(L.sl)} (${L.slPips} pips), ${
+              L.tp2 != null ? `target ${fp(L.tp2)} (${L.rr}R)` : 'no fixed target — exit by the rule above'
+            }.`
           );
         } else {
-          parts.push(`<br><br>Bull score ${a.bull.score}% vs Bear score ${a.bear.score}% — no clean structural edge, standing aside.`);
+          parts.push('No strategy has a live setup right now. Each line below says what it is waiting for.');
         }
+        parts.push(`<br><br><span class="text-[#94A3B8]">Not checked here: news pauses, ECB/Fed days (no trend trades) and open-trade limits — the bot also applies those.</span>`);
         return parts.join(' ');
       }
 
       function buildMarkers(a) {
         const m = [];
-        a.breaks.slice(-3).forEach(b => m.push({ type: 'break', dir: b.dir, label: b.type, level: b.level, t0: b.swingT, t1: b.t }));
-        a.sweeps
-          .filter(s => a.n - 1 - s.idx <= 60)
-          .slice(-2)
-          .forEach(s => m.push({ type: 'sweep', dir: s.dir, label: s.dir === 'bull' ? 'SSL Swept ✓' : 'BSL Swept ✓', t: s.t, price: s.wick }));
-        [a.bull.ob, a.bear.ob].forEach(ob => {
-          if (ob) m.push({ type: 'ob', dir: ob.dir, label: `${ob.dir === 'bull' ? 'Bull' : 'Bear'} OB${ob.status === 'tapped' ? ' · tap' : ''}`, t: ob.t, top: ob.top, bottom: ob.bottom });
+        (a.rows || []).forEach(r => {
+          if (r.box) {
+            m.push({ type: 'pool', label: 'Asian high', t0: r.box.from, t1: Date.now(), price: r.box.hi, above: true });
+            m.push({ type: 'pool', label: 'Asian low', t0: r.box.from, t1: Date.now(), price: r.box.lo, above: false });
+          }
+          if (r.zone) m.push({ type: 'ob', dir: r.dir === 'SELL' ? 'bear' : 'bull', label: '4H FVG', t: Date.now() - 6 * 3600000, top: r.zone[1], bottom: r.zone[0] });
         });
-        if (a.eqh) m.push({ type: 'pool', label: 'EQH', t0: a.eqh.t0, t1: a.eqh.t1, price: a.eqh.price, above: true });
-        if (a.eql) m.push({ type: 'pool', label: 'EQL', t0: a.eql.t0, t1: a.eql.t1, price: a.eql.price, above: false });
-        m.push({ type: 'extreme', label: a.bias === 'bear' ? 'Strong High' : a.bias === 'bull' ? 'Weak High' : 'Range High', t: a.rangeHigh.t, price: a.rangeHigh.price, above: true });
-        m.push({ type: 'extreme', label: a.bias === 'bull' ? 'Strong Low' : a.bias === 'bear' ? 'Weak Low' : 'Range Low', t: a.rangeLow.t, price: a.rangeLow.price, above: false });
-        const order = { ob: 0, pool: 1, break: 2, sweep: 3, extreme: 4 };
-        return m.sort((x, y) => order[x.type] - order[y.type]);
+        return m;
       }
 
       // -----------------------------------------------------------------------
@@ -2276,6 +2856,7 @@
 
       async function connectMarketFeed(symbol) {
         const symbolGen = ++state.symbolGen;
+        sdLoad(symbol);
         stopStreams();
         clearInterval(state.refreshInterval);
         state.spread = null;
@@ -2487,8 +3068,8 @@
         const L = r?.levels;
         const showLevels = state.scanDone && state.showSmc && reportMatchesView() && L && (r.signal === 'BUY' || r.signal === 'SELL') && state.scrollOffset < 18;
         if (showLevels) {
-          minPrice = Math.min(minPrice, L.sl, L.tp2, L.entry);
-          maxPrice = Math.max(maxPrice, L.sl, L.tp2, L.entry);
+          minPrice = Math.min(minPrice, L.sl, L.tp2 ?? L.entry, L.entry);
+          maxPrice = Math.max(maxPrice, L.sl, L.tp2 ?? L.entry, L.entry);
         }
 
         const pad = (maxPrice - minPrice) * 0.14 || (state.livePrice || 1) * 0.002;
@@ -2524,10 +3105,11 @@
         if (showLevels) {
           const yEntry = toY(L.entry);
           const ySl = toY(L.sl);
-          const yTp1 = toY(L.tp1);
-          const yTp2 = toY(L.tp2);
+          const hasTp = L.tp2 != null;
+          const yTp1 = hasTp ? toY(L.tp1) : yEntry;
+          const yTp2 = hasTp ? toY(L.tp2) : yEntry;
           ctx.fillStyle = 'rgba(52, 211, 153, 0.09)';
-          ctx.fillRect(8, Math.min(yEntry, yTp2), plotW - 12, Math.abs(yTp2 - yEntry));
+          if (hasTp) ctx.fillRect(8, Math.min(yEntry, yTp2), plotW - 12, Math.abs(yTp2 - yEntry));
           ctx.fillStyle = 'rgba(244, 63, 94, 0.10)';
           ctx.fillRect(8, Math.min(yEntry, ySl), plotW - 12, Math.abs(ySl - yEntry));
 
@@ -2557,8 +3139,7 @@
             ctx.fillText(label, bx + 5, by + 6.8);
           };
 
-          drawPriceLevel(yTp2, '#34D399', `TP2 · ${L.rr}R · +${L.tpPips}p`, true);
-          drawPriceLevel(yTp1, '#10B981', `TP1 · ${L.rrTp1}R`, false);
+          if (hasTp) drawPriceLevel(yTp2, '#34D399', `TP · ${L.rr}R · +${L.tpPips}p`, true);
           drawPriceLevel(yEntry, '#00E5FF', `${L.orderType === 'LIMIT' ? 'LIMIT' : 'ENTRY'} ${fmt(L.entry, dec)}`, false);
           drawPriceLevel(ySl, '#F43F5E', `SL · -${L.slPips}p`, true);
         }
@@ -2897,10 +3478,10 @@
       // 9. AI SCANNER WORKFLOW & THESIS REPORT
       // -----------------------------------------------------------------------
       const TELEMETRY_STAGES = [
-        'Mapping closed-bar pivots...',
-        'Detecting Liquidity & EQH...',
-        'Validating Order Blocks...',
-        'Calibrating Signal Gate...'
+        'Checking London trap & FVG...',
+        'Checking trend & EMA filters...',
+        'Checking gold & H4 setups...',
+        'Applying the bot\'s hour rules...'
       ];
 
       function updateAnalyzeButton() {
@@ -3028,9 +3609,9 @@
         sigEl.textContent = displaySignal;
         sigEl.style.color = sigColor; // direct style.color avoids dynamic Tailwind class issues
 
-        $('verdictRrBadge').textContent = r.levels ? `R:R ${r.levels.rr}R` : 'R:R —';
-        $('verdictMetaLine').textContent = `${r.symbol} · ${r.tf} · ${state.testedOnly ? 'Tested rules' : `Gate ≥ ${g.gateMin}%`} · ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        $('thesisBarsLabel').textContent = `${r.n} BARS · PIVOT ${state.pivotLen}B`;
+        $('verdictRrBadge').textContent = r.levels ? `R:R ${rrTxt(r.levels)}` : 'R:R —';
+        $('verdictMetaLine').textContent = `${r.symbol} · ${r.strategy ? r.strategy.name : 'bot strategies'} · ${new Date(r.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        $('thesisBarsLabel').textContent = `${(r.rows || []).length} STRATEGIES · BOT RULES`;
 
         const circle = $('verdictGaugeCircle');
         const circ = 207.35;
@@ -3057,12 +3638,10 @@
         const dataLive = !r.practice;
         const gateRows = [
           {
-            state: g.passesRr ? 'ok' : 'fail',
-            text: r.levels ? `Risk:Reward ${r.levels.rr}R ${g.passesRr ? '≥' : '<'} ${MIN_RR}R (TP2 +${r.levels.tpPips} pips)` : 'Risk:Reward — no tradable levels'
+            state: r.levels ? 'ok' : 'na',
+            text: r.levels ? (r.levels.tp2 != null ? `Target ${r.levels.rr}R (+${r.levels.tpPips} pips)` : 'No fixed target — exit by the strategy rule') : 'No live setup'
           },
-          state.testedOnly
-            ? { state: g.passesConf ? 'ok' : 'fail', text: g.ruleNote }
-            : { state: g.passesConf ? 'ok' : 'fail', text: `AI confidence ${r.confidence}% ${g.passesConf ? '≥' : '<'} ${g.gate.name} gate (${g.gateMin}%)` },
+          { state: 'ok', text: 'Rules: same as the demo bot (risk per trade is set in the ticket)' },
           { state: g.marketOpen ? 'ok' : 'fail', text: g.marketOpen ? 'Spot market open' : 'Spot market closed' },
           {
             state: dataLive ? 'ok' : 'warn',
@@ -3088,28 +3667,20 @@
           tradeBtn.className = 'grad-cyan-blue active:scale-[0.99] w-full py-3.5 rounded-2xl text-[#13161C] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all';
           quickLogBtn.classList.remove('hidden');
           const L = r.levels;
-          lockReason.textContent = `Ready${r.practice ? ' (practice)' : ''} · ${L.orderType} ${fp(L.entry)} · SL ${fp(L.sl)} · TP2 ${fp(L.tp2)}`;
+          lockReason.textContent = `Ready${r.practice ? ' (practice)' : ''} · ${r.strategy.name} · ${L.orderType} ${fp(L.entry)} · SL ${fp(L.sl)} · ${L.tp2 != null ? `TP ${fp(L.tp2)}` : 'exit by rule'}`;
         } else {
           tradeBtn.disabled = true;
           tradeBtn.className = 'neu-inset w-full py-3.5 rounded-2xl text-[#94A3B8] font-display font-extrabold text-sm flex items-center justify-center gap-2 cursor-not-allowed transition-all';
           quickLogBtn.classList.add('hidden');
           let reason;
           if (!g.marketOpen) reason = 'Locked — spot market closed.';
-          else if (!g.hasDir) reason = 'Locked during WAIT verdict.';
+          else if (!g.hasDir) reason = 'Waiting for a setup.';
           else if (!g.passesRr) reason = `Locked — ${r.levels.rr}R is below the ${MIN_RR}R minimum.`;
           else if (state.testedOnly) reason = `Locked — ${g.ruleNote}.`;
           else reason = `Locked by ${g.gate.name} gate (needs ≥${g.gateMin}%).`;
 
-          let suggestion = '';
-          if (g.marketOpen) {
-            const others = TFS.filter(tf => tf !== r.tf)
-              .map(tf => analyze(r.symbol, tf))
-              .filter(x => x && evaluateGate(x).isActionable);
-            suggestion = others.length
-              ? ` Actionable now: ${others.map(x => `${x.tf} ${x.signal} ${x.confidence}%`).join(' · ')}.`
-              : ' No other timeframe passes your gate right now.';
-          }
-          lockReason.textContent = reason + suggestion;
+          const blocked = (r.rows || []).filter(x => x.state === 'blocked');
+          lockReason.textContent = blocked.length ? `${reason} ${blocked.map(x => `${x.name}: ${x.text}`).join(' · ')}` : `${reason} No strategy has a setup right now.`;
         }
 
         $('thesisReportSection').classList.remove('hidden');
@@ -3269,21 +3840,17 @@
       $('alertBannerClose').addEventListener('click', () => $('alertBanner').classList.add('hidden'));
 
       function checkAutoSignals() {
-        if (!state.autoSignalOn) return;
-        if (!marketStatus(state.symbol).open) return;
-        if (!state.testedOnly && sessionInfo().kind !== 'kz') return; // tested rules carry their own session rule
-        (state.testedOnly ? [TESTED_RULES[state.symbol].tf] : TFS).forEach(tf => {
-          if (isPracticeData(state.symbol, tf)) return; // only alert on live data (incl. the higher-TF filter)
-          const a = analyze(state.symbol, tf);
-          if (!a || !evaluateGate(a).isActionable) return;
-          const key = `${a.symbol}|${tf}|${a.signal}|${a.keyT}`;
-          if (state.alertedKeys.has(key)) return;
-          state.alertedKeys.add(key);
-          while (state.alertedKeys.size > 200) state.alertedKeys.delete(state.alertedKeys.values().next().value);
-          const L = a.levels;
-          const fp = v => fmtS(a.symbol, v);
-          notify(`${a.symbol} ${tf} ${a.signal} · ${a.confidence}%`, `${L.orderType} ${fp(L.entry)} · SL ${fp(L.sl)} · TP2 ${fp(L.tp2)} (${L.rr}R)`);
-        });
+        if (!state.autoSignalOn || !marketStatus(state.symbol).open) return;
+        if (isPracticeData(state.symbol, state.timeframe)) return; // only alert on live data
+        const a = analyze(state.symbol, state.timeframe);
+        if (!a || !a.strategy || !evaluateGate(a).isActionable) return;
+        const key = `${a.symbol}|${a.strategy.id}|${a.signal}|${a.keyT}`;
+        if (state.alertedKeys.has(key)) return;
+        state.alertedKeys.add(key);
+        while (state.alertedKeys.size > 200) state.alertedKeys.delete(state.alertedKeys.values().next().value);
+        const L = a.levels;
+        const fp = v => fmtS(a.symbol, v);
+        notify(`${a.symbol} ${a.strategy.name} ${a.signal}`, `${L.orderType} ${fp(L.entry)} · SL ${fp(L.sl)} · ${L.tp2 != null ? `TP ${fp(L.tp2)} (${L.rr}R)` : 'exit by rule'}`);
       }
 
       function updateAlertDesc() {
@@ -3303,8 +3870,7 @@
           desc.textContent = `Armed · ${state.symbol} ${TESTED_RULES[state.symbol].tf} rule`;
           return;
         }
-        const inKz = sessionInfo().kind === 'kz' && marketStatus(state.symbol).open;
-        desc.textContent = inKz ? 'Armed · watching KZ' : 'Armed · waits for KZ';
+        desc.textContent = marketStatus(state.symbol).open ? `Armed · ${state.symbol} bot strategies` : 'Armed · market closed';
       }
 
       $('autoSignalToggleCard').addEventListener('click', () => {
@@ -3473,8 +4039,8 @@
           lots,
           actualRisk: lots * perLot,
           minRisk: perLot * 0.01,
-          tp1Profit: lots * Math.abs(L.tp1 - L.entry) * asset.dollarPerUnitPerLot,
-          tp2Profit: lots * Math.abs(L.tp2 - L.entry) * asset.dollarPerUnitPerLot
+          tp1Profit: L.tp1 != null ? lots * Math.abs(L.tp1 - L.entry) * asset.dollarPerUnitPerLot : 0,
+          tp2Profit: L.tp2 != null ? lots * Math.abs(L.tp2 - L.entry) * asset.dollarPerUnitPerLot : 0
         };
       }
 
@@ -3486,7 +4052,7 @@
         $('riskSliderLabel').textContent = `${p.pct.toFixed(2)}% (${money(p.targetRisk)})`;
         $('outLotSize').textContent = p.lots.toFixed(2);
         $('outSlRisk').textContent = `-${money(p.actualRisk)}`;
-        $('outTp2Profit').textContent = `+${money(p.tp2Profit)}`;
+        $('outTp2Profit').textContent = L.tp2 != null ? `+${money(p.tp2Profit)}` : 'rule exit';
         const dist = Math.abs(L.entry - L.sl);
         $('slDistanceTag').textContent = r.symbol === 'XAUUSD' ? `SL: ${dist.toFixed(2)} PTS` : `SL: ${pipsOf('EURUSD', dist).toFixed(1)} PIPS`;
 
@@ -3498,7 +4064,7 @@
           logBtn.disabled = true;
         } else {
           note.className = 'font-mono text-[10px] text-[#CBD5E1] leading-relaxed';
-          note.textContent = `TP1 +${money(p.tp1Profit)} · actual risk ${((p.actualRisk / p.bal) * 100).toFixed(2)}% (lots floored to 0.01). Spread & commission excluded.`;
+          note.textContent = `${L.tp2 != null ? `Target +${money(p.tp2Profit)}` : 'No fixed target'} · actual risk ${((p.actualRisk / p.bal) * 100).toFixed(2)}% (lots floored to 0.01). Spread & commission excluded.`;
           logBtn.disabled = false;
         }
       }
@@ -3518,9 +4084,9 @@
         $('ticketEntryLabel').textContent = `ENTRY · ${L.orderType}`;
         $('ticketEntry').textContent = fp(L.entry);
         $('ticketSl').textContent = fp(L.sl);
-        $('ticketTp1Label').textContent = `TP1 (${L.rrTp1}R)`;
-        $('ticketTp1').textContent = fp(L.tp1);
-        $('ticketTp2Label').textContent = `TP2 (${L.rr}R)`;
+        $('ticketTp1Label').textContent = 'STRATEGY';
+        $('ticketTp1').textContent = r.strategy ? r.strategy.name : '—';
+        $('ticketTp2Label').textContent = `TARGET (${rrTxt(L)})`;
         $('ticketTp2').textContent = fp(L.tp2);
         $('copyToast').classList.add('hidden');
         inputAccountBalance.value = String(state.accountBalance);
@@ -3561,7 +4127,7 @@
         const L = r.levels;
         const fp = v => fmtS(r.symbol, v);
         const p = calcPosition(true);
-        const text = `STARLING AI${r.practice ? ' [PRACTICE]' : ''} | ${L.orderType} ${r.signal} ${r.symbol} (${r.tf}) | Entry: ${fp(L.entry)} | SL: ${fp(L.sl)} | TP1: ${fp(L.tp1)} (${L.rrTp1}R) | TP2: ${fp(L.tp2)} (${L.rr}R) | Lots: ${p.lots.toFixed(2)} | Risk: ${money(p.actualRisk)}`;
+        const text = `STARLING AI${r.practice ? ' [PRACTICE]' : ''} | ${L.orderType} ${r.signal} ${r.symbol} (${r.tf}) | Entry: ${fp(L.entry)} | SL: ${fp(L.sl)} | ${r.strategy ? r.strategy.name : ''} | TP: ${L.tp2 != null ? `${fp(L.tp2)} (${L.rr}R)` : 'exit by rule'} | Lots: ${p.lots.toFixed(2)} | Risk: ${money(p.actualRisk)}`;
         const toast = $('copyToast');
         toast.textContent = (await copyText(text)) ? '✓ Trade ticket copied to clipboard!' : '✕ Clipboard blocked by browser';
         toast.classList.remove('hidden');
@@ -4006,61 +4572,48 @@
       function renderBacktest() {
         const R = bt.result;
         if (!R) return;
-        setBtPills();
-        const key = { full: 'rFull', tp1: 'rTp1', half: 'rHalf' }[bt.model];
         const fR = v => `${v >= 0 ? '+' : ''}${v.toFixed(2)}R`;
-        const head = ['GATE', 'TRADES', 'WIN%', 'AVG R', 'NET R', 'MAX DD']
-          .map(c => `<div class="text-[#94A3B8]">${c}</div>`)
-          .join('');
-        const myGate = state.testedOnly ? 'tested' : state.riskLevel;
-        const gateName = g => (g === 'tested' ? 'TESTED' : RISK_GATES[g].name);
-        const rows = ['tested', 'low', 'medium', 'high']
-          .map(g => {
-            const st = btStats(R.trades[g], key);
-            const mine = g === myGate;
-            const col = st.exp > 0 ? 'text-[#34D399]' : st.exp < 0 ? 'text-[#F43F5E]' : 'text-[#CBD5E1]';
-            const cls = mine ? 'text-white font-extrabold' : 'text-[#CBD5E1]';
-            return `
-              <div class="${cls}">${gateName(g).slice(0, 4)}${mine ? ' ●' : ''}</div>
-              <div class="${cls}">${st.n}</div>
-              <div class="${cls}">${st.n ? st.winRate.toFixed(0) : '—'}</div>
-              <div class="${col} font-bold">${st.n ? fR(st.exp) : '—'}</div>
-              <div class="${col}">${st.n ? `${st.net >= 0 ? '+' : ''}${st.net.toFixed(1)}` : '—'}</div>
-              <div class="${cls}">${st.n ? `-${st.dd.toFixed(1)}` : '—'}</div>`;
-          })
-          .join('');
-        $('btTable').innerHTML = `<div class="grid grid-cols-6 gap-y-1.5 gap-x-1 font-mono text-[10px] tabular-nums">${head}${rows}</div>`;
+        const day = t => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: '2-digit' });
+        const head = ['STRATEGY', 'TRADES', 'WIN%', 'AVG R', 'NET R', 'MAX DD'].map(c => `<div class="text-[#94A3B8]">${c}</div>`).join('');
+        const ids = Object.keys(STRAT_NAMES).filter(id => R.trades.some(t => t.strat === id));
+        const row = (label, tr, bold) => {
+          const st = btStats(tr, 'r');
+          const col = st.exp > 0 ? 'text-[#34D399]' : st.exp < 0 ? 'text-[#F43F5E]' : 'text-[#CBD5E1]';
+          const cls = bold ? 'text-white font-extrabold' : 'text-[#CBD5E1]';
+          return `<div class="${cls}">${label}</div><div class="${cls}">${st.n}</div><div class="${cls}">${st.n ? st.winRate.toFixed(0) : '—'}</div>
+            <div class="${col} font-bold">${st.n ? fR(st.exp) : '—'}</div><div class="${col}">${st.n ? `${st.net >= 0 ? '+' : ''}${st.net.toFixed(1)}` : '—'}</div>
+            <div class="${cls}">${st.n ? `-${st.dd.toFixed(1)}` : '—'}</div>`;
+        };
+        const rows = ids.map(id => {
+          const tr = R.trades.filter(t => t.strat === id);
+          return row(`${STRAT_NAMES[id]}<div class="text-[8.5px] text-[#94A3B8]">from ${esc(day(tr[0].t))}</div>`, tr, false);
+        });
+        rows.push(row('ALL', R.trades, true));
+        $('btTable').innerHTML = `<div class="grid gap-y-1.5 gap-x-1 font-mono text-[10px] tabular-nums" style="grid-template-columns: 2.2fr 0.9fr 0.8fr 1fr 1fr 1fr">${head}${rows.join('')}</div>`;
 
-        const mineTrades = R.trades[myGate];
-        const ms = btStats(mineTrades, key);
-        $('btCurveLabel').textContent = `EQUITY CURVE (R) · ${gateName(myGate)} · PF ${ms.pf === Infinity ? '∞' : ms.pf.toFixed(2)} · WORST RUN ${ms.worst} LOSSES`;
-        drawBtCurve(mineTrades, key);
-
-        $('btTrades').innerHTML = mineTrades.length
-          ? mineTrades
+        const ms = btStats(R.trades, 'r');
+        $('btCurveLabel').textContent = `ALL STRATEGIES (R) · PF ${ms.pf === Infinity ? '∞' : ms.pf.toFixed(2)} · WORST RUN ${ms.worst} LOSSES`;
+        drawBtCurve(R.trades, 'r');
+        $('btTrades').innerHTML = R.trades.length
+          ? R.trades
               .slice(-8)
               .reverse()
-              .map(t => {
-                const r = t[key];
-                return `<div class="neu-inset-sm px-2.5 py-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
+              .map(
+                t => `<div class="neu-inset-sm px-2.5 py-1.5 flex items-center justify-between font-mono text-[10px] tabular-nums">
                   <span class="text-[#CBD5E1]">${esc(timeLabel(t.t))}</span>
-                  <span class="${t.signal === 'BUY' ? 'text-[#34D399]' : 'text-[#F43F5E]'} font-bold">${t.orderType === 'LIMIT' ? 'LMT ' : ''}${t.signal}</span>
-                  <span class="text-[#94A3B8]">${t.conf}% · ${t.bars} bars</span>
-                  <span class="${r > 0 ? 'text-[#34D399]' : 'text-[#F43F5E]'} font-bold">${fR(r)}</span>
-                </div>`;
-              })
+                  <span class="text-[#94A3B8]">${esc(STRAT_NAMES[t.strat])}</span>
+                  <span class="${t.signal === 'BUY' ? 'text-[#34D399]' : 'text-[#F43F5E]'} font-bold">${t.signal}</span>
+                  <span class="${t.r > 0 ? 'text-[#34D399]' : 'text-[#F43F5E]'} font-bold">${fR(t.r)}</span>
+                </div>`
+              )
               .join('')
-          : '<div class="font-mono text-[10px] text-[#94A3B8]">No trades passed this gate in the tested period.</div>';
-
-        const ruleTf = TESTED_RULES[R.symbol]?.tf;
-        const ruleNote = myGate === 'tested' && ruleTf !== R.tf ? `<span class="text-[#00E5FF] font-bold">Tested rules only trade ${R.symbol} on ${ruleTf} — run ${ruleTf} to see them. </span>` : '';
-        const warn = ruleNote ? ruleNote : ms.n < 30 ? `<span class="text-[#F59E0B] font-bold">Only ${ms.n} trades at your gate — too few to trust; test more bars or another timeframe. </span>` : '';
+          : '<div class="font-mono text-[10px] text-[#94A3B8]">No trades in the loaded history.</div>';
+        const warn = R.mt5 ? '' : '<span class="text-[#F59E0B] font-bold">Not your broker\'s candles — import your MT5 CSVs for a fair test. </span>';
         $('btNotes').innerHTML =
-          `${warn}${R.symbol} ${R.tf} · ${R.bars} bars (${esc(timeLabel(R.from))} → ${esc(timeLabel(R.to))}) · ${R.pivot}B pivots · ${R.signals} raw signals. ` +
-          `Costs ${R.symbol === 'XAUUSD' ? `$${R.spread.toFixed(2)}` : `${(R.spread * 10000).toFixed(1)} pip`} per trade are included. ` +
-          `One position at a time; LIMIT orders expire after ${BT_LIMIT_EXPIRY} bars (${R.expired[myGate]} expired at your gate); ` +
-          `if stop and target fall in the same bar it counts as a loss; trades close at market after ${BT_MAX_HOLD} bars. ` +
-          `Data: ${esc(R.sourceLabel)}. Past results don't guarantee future ones.`;
+          `${warn}${R.symbol} · the demo bot's rules and hour filters. Each strategy is tested on the history its timeframe has (start dates above). ` +
+          `Cost ${R.symbol === 'XAUUSD' ? `$${R.spread.toFixed(2)}` : `${(R.spread * 10000).toFixed(1)} pip`} per trade. One trade at a time per strategy (trend up to 4, FVG up to 5, like the bot); ` +
+          `stop counted first if stop and target fall in the same candle. 1R = that strategy's risk per trade, so money results depend on each risk %. ` +
+          `Not included: news pauses, ECB/Fed days, the trend on/off switch. Data: ${esc(R.sourceLabel)}. Past results don't guarantee future ones.`;
         $('btResults').classList.remove('hidden');
       }
 
@@ -4148,64 +4701,54 @@
         } catch (e) {}
       }
 
+      // 18 Dec: backtest = the bot's strategies replayed on your MT5 candles (or Binance / Twelve Data if none are saved)
+      async function btLoadData(symbol, onProgress) {
+        const asset = MARKET_DATA[symbol];
+        const raw = {};
+        const src = [];
+        let spread = null;
+        for (const tf of ['M5', 'M15', 'H1', 'H4']) {
+          const sv = await mt5Load(symbol, tf);
+          if (sv && sv.bars && sv.bars.length > 200) {
+            raw[tf] = sv.bars;
+            src.push(`${tf} MT5`);
+            if (sv.spread && (tf === 'M15' || spread == null)) spread = sv.spread;
+          }
+        }
+        const online = usingTd() ? 'Twelve Data' : 'Binance';
+        const todo = ['M5', 'M15', 'H1'].filter(tf => !raw[tf]);
+        for (let k = 0; k < todo.length; k++) {
+          const tf = todo[k];
+          const now = Date.now();
+          raw[tf] = (await fetchHistory(asset, tf, 4800, p => onProgress && onProgress((k + p) / todo.length))).filter(b => b.t + TF_MS[tf] <= now);
+          src.push(`${tf} ${online}`);
+        }
+        const strip = a => a.map(b => ({ t: b.t, open: b.open, high: b.high, low: b.low, close: b.close }));
+        const h1 = strip(raw.H1);
+        const data = { m5: strip(raw.M5), m15: strip(raw.M15), h1, h4: raw.H4 ? strip(raw.H4) : BOT.brokerH4(h1), d1: BOT.brokerD1(h1) };
+        return { data, spread: spread || BT_SPREAD[symbol], src, mt5: !todo.length };
+      }
+
       async function runBacktest() {
         const runId = ++bt.runId;
         const symbol = state.symbol;
-        const tf = bt.tf;
-        const saved = await mt5Load(symbol, tf);
-        if (saved && saved.bars && saved.bars.length >= BARS + 100) {
-          const btn0 = $('runBacktestBtn');
-          btn0.disabled = true;
-          $('btResults').classList.add('hidden');
-          try {
-            const bars = bt.bars ? saved.bars.slice(-(bt.bars + BARS)) : saved.bars; // 0 = All
-            const htf = HIGHER_TF[tf];
-            let htfBars = null;
-            if (htf) {
-              const hs = await mt5Load(symbol, htf);
-              htfBars = hs && hs.bars && hs.bars.length >= 30 ? hs.bars : aggregateBars(saved.bars, htf);
-            }
-            setBtProgress(`Using your MT5 candles (${saved.name}, saved ${new Date(saved.savedAt).toLocaleDateString()})…`, 0.25);
-            await runEngineBacktest({
-              runId,
-              symbol,
-              tf,
-              bars,
-              htfBars,
-              spread: saved.spread || BT_SPREAD[symbol],
-              csv: true,
-              sourceLabel: `your MT5 broker candles (${saved.name}, saved on this device)${saved.spread ? ', broker median spread used as cost' : ''}`
-            });
-          } catch (e) {
-            if (runId === bt.runId) setBtProgress(`Couldn't run on your saved MT5 candles (${e.message}).`, null);
-          } finally {
-            if (runId === bt.runId) btn0.disabled = false;
-          }
-          return;
-        }
-        const asset = MARKET_DATA[symbol];
-        const htf = HIGHER_TF[tf];
-        const src = usingTd() ? 'Twelve Data' : 'Binance';
         const btn = $('runBacktestBtn');
         btn.disabled = true;
         $('btResults').classList.add('hidden');
         try {
-          const want = bt.bars || 4800; // "All" online = the source's maximum
-          setBtProgress(`Fetching ${want} ${tf} bars from ${src}…`, 0.02);
-          const bars = await fetchHistory(asset, tf, want + BARS, p => setBtProgress(`Fetching ${tf} history… ${Math.round(p * 100)}%`, 0.02 + 0.2 * p));
+          setBtProgress('Loading candles…', 0.05);
+          const D = await btLoadData(symbol, p => setBtProgress(`Loading candles… ${Math.round(p * 100)}%`, 0.05 + 0.6 * p));
           if (runId !== bt.runId) return;
-          if (bars.length < BARS + 100) throw new Error(`only ${bars.length} bars returned`);
-          let htfBars = null;
-          if (htf) {
-            const need = Math.ceil((bars.length * TF_MS[tf]) / TF_MS[htf]) + BARS + 2;
-            htfBars = await fetchHistory(asset, htf, need, p => setBtProgress(`Fetching ${htf} filter history… ${Math.round(p * 100)}%`, 0.22 + 0.08 * p));
-            if (runId !== bt.runId) return;
-          }
-          await runEngineBacktest({ runId, symbol, tf, bars, htfBars, spread: BT_SPREAD[symbol], sourceLabel: sourceLabelFor(symbol) });
-          updateDataSourceUI();
+          setBtProgress("Replaying the bot's strategies bar by bar…", 0.75);
+          await new Promise(r => setTimeout(r, 30));
+          const trades = BOT.backtest(symbol, D.data, D.spread, true);
+          if (runId !== bt.runId) return;
+          bt.result = { symbol, trades, spread: D.spread, sourceLabel: D.src.join(', '), mt5: D.mt5, at: Date.now() };
+          $('btSymbolTag').textContent = symbol;
+          setBtProgress('Done. Closed candles only — the replay never sees a candle before it closes.', null);
+          renderBacktest();
         } catch (e) {
-          if (runId !== bt.runId) return;
-          setBtProgress(`Couldn't load ${src} history (${e.message}). Backtests need real data — simulated candles would make the results meaningless.`, null);
+          if (runId === bt.runId) setBtProgress(`Couldn't load candles (${e.message}). Import your MT5 CSVs, or check the data feed.`, null);
         } finally {
           if (runId === bt.runId) btn.disabled = false;
         }
@@ -4335,7 +4878,7 @@
           } catch (e) {}
         }
         if (savedNames.length) setBtProgress(`Saved on this device: ${savedNames.join(', ')}. Run now uses these MT5 candles instead of Binance.`, null);
-        await importCsvBacktest(target ? target.f : list[0]);
+        if (savedNames.length) await runBacktest();
       }
 
       async function importCsvBacktest(file) {
@@ -4383,12 +4926,12 @@
         $('btSymbolTag').textContent = state.symbol;
         setBtPills();
         const R = bt.result;
-        if (R && (R.csv || (R.symbol === state.symbol && R.tf === bt.tf)) && R.pivot === state.pivotLen) {
+        if (R && R.trades && R.symbol === state.symbol) {
           $('btSymbolTag').textContent = R.symbol;
           renderBacktest();
         } else {
           $('btResults').classList.add('hidden');
-          setBtProgress(`Replays the AI engine over ${usingTd() ? `Twelve Data ${TD_SYMBOL[state.symbol]} spot` : `Binance ${MARKET_DATA[state.symbol].restSymbol} proxy`} history with your ${state.pivotLen}B pivot setting — or, once you import them, your own MT5 candles (recommended: Binance proxies are not your broker), simulates every signal it would have given, and compares all three signal gates.`, null);
+          setBtProgress(`Replays the demo bot's strategies on ${state.symbol}: your saved MT5 candles if you imported them (recommended), otherwise ${usingTd() ? 'Twelve Data' : 'Binance proxy'} history.`, null);
         }
         btModal.classList.remove('hidden');
       }
@@ -4592,7 +5135,6 @@
           if (Number(rs.accountBalance) >= 100) state.accountBalance = Number(rs.accountBalance);
           if (Number(rs.riskPercent) > 0) state.riskPercent = clamp(Number(rs.riskPercent), 0.25, 5);
           if (RISK_GATES[rs.riskLevel]) state.riskLevel = rs.riskLevel;
-          if (typeof rs.testedOnly === 'boolean') state.testedOnly = rs.testedOnly;
           applyRiskGateUI(state.testedOnly ? 'tested' : state.riskLevel);
           if ([2, 3, 5].includes(Number(rs.pivotLen)) && Number(rs.pivotLen) !== state.pivotLen) applyPivotLenUI(Number(rs.pivotLen));
           if (typeof rs.autoSignalOn === 'boolean') state.autoSignalOn = rs.autoSignalOn;
